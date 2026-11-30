@@ -9,7 +9,7 @@ import { notFound, permanentRedirect } from 'next/navigation'
 import { absoluteUrl, site } from '@/config/site'
 import { getCategoryIndex, getComments, getPageBySlug, getPostBySlug, getPosts, getPostsInSections, getRankMathHead, probeWpRedirect, safe } from '@/lib/wp'
 import { articleMetadata, breadcrumbLd, newsArticleLd, parseHead, robots } from '@/lib/seo'
-import { formatFull, initials } from '@/lib/format'
+import { formatFull, initials, railTime } from '@/lib/format'
 import { countTopLevelParagraphs, splitAfterParagraphs } from '@/lib/html'
 import type { Page, Story } from '@/lib/types'
 import { Crumbs, JsonLd, NewsletterCTA, RawJsonLd } from '@/components/Blocks'
@@ -195,7 +195,7 @@ async function Article({ post }: { post: Story }) {
                   <ol className="rail__list">
                     {lat.slice(0, 6).map((s) => (
                       <li key={s.id}>
-                        <time dateTime={s.date}>{new Date(s.date).getTime() > now - 864e5 ? new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Karachi' }).format(new Date(s.date)) : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Karachi' }).format(new Date(s.date))}</time>
+                        <time dateTime={s.date}>{railTime(s.date, now)}</time>
                         <Link href={s.path}>{s.title}</Link>
                       </li>
                     ))}

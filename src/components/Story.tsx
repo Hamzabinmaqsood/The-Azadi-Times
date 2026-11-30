@@ -3,15 +3,18 @@ import { preload as preloadResource } from 'react-dom'
 import Link from '@/components/Link'
 import type { Story, StoryImage as Img } from '@/lib/types'
 import { smartDate } from '@/lib/format'
-import { ImageIcon, LeafMark, PlayIcon } from './Icons'
+import { ImageIcon, PlayIcon } from './Icons'
 
 export const pillarClass = (s?: Pick<Story, 'category'>) => `pl-${s?.category?.pillar ?? 'news'}`
 
-export function Wordmark({ size = 'lg' }: { size?: 'lg' | 'sm' }) {
+/**
+ * The Azadi Times nameplate (official maple-leaf logo).
+ * Drawn as a CSS background so only the light OR dark version is downloaded.
+ */
+export function Wordmark({ size = 'lg', onDark = false }: { size?: 'lg' | 'sm' | 'md'; onDark?: boolean }) {
   return (
-    <Link href="/" className={`wordmark wordmark--${size}`} aria-label="The Azadi Times — home">
-      <LeafMark />
-      <span aria-hidden="true">The Azadi Times</span>
+    <Link href="/" className={`logo logo--${size}${onDark ? ' logo--on-dark' : ''}`} aria-label="The Azadi Times — home">
+      <span className="logo__img" role="img" aria-label="The Azadi Times" />
     </Link>
   )
 }

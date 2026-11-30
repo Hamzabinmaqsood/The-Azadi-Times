@@ -1,7 +1,7 @@
 import Link from '@/components/Link'
 import type { HomeSection } from '@/config/sections'
 import type { Category, Story, Tag } from '@/lib/types'
-import { initials, smartDate } from '@/lib/format'
+import { initials, railTime } from '@/lib/format'
 import { Meta, SectionHead, StoryCard, StoryImage, pillarClass } from '../Story'
 
 type Props = { stories: Story[]; now: number }
@@ -33,7 +33,7 @@ export function LeadPackage({ lead, leadSubs, secondary, latest, now }: { lead: 
           <ol className="rail__list">
             {latest.map((s) => (
               <li key={s.id}>
-                <time dateTime={s.date}>{smartDate(s.date, now).replace(' ago', '')}</time>
+                <time dateTime={s.date}>{railTime(s.date, now)}</time>
                 <Link href={s.path}>{s.title}</Link>
               </li>
             ))}

@@ -32,6 +32,7 @@ export function SiteHeader({ idx, trending }: { idx: CategoryIndex | null; trend
           <div className="topbar__right">
             <Link href={`/${site.pages.newsletter}/`} className="topbar__hide-sm">Newsletters</Link>
             <Link href={`/${site.pages.submitStory}/`} className="topbar__hide-sm">Submit a story</Link>
+            <Link href={`/${site.pages.newsletter}/`} className="topbar__sub">Subscribe</Link>
             <AccountLink />
           </div>
         </div>
@@ -66,9 +67,6 @@ export function SiteHeader({ idx, trending }: { idx: CategoryIndex | null; trend
                   )}
                 </div>
               ))}
-              <div className="drawer__group" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <ThemeToggle /> <span>Light / dark mode</span>
-              </div>
               <div className="drawer__group">
                 <ul className="drawer__links">
                   <li><Link href="/account/join/">Create free account</Link></li>
@@ -89,7 +87,7 @@ export function SiteHeader({ idx, trending }: { idx: CategoryIndex | null; trend
           </div>
 
           <div className="masthead__side masthead__side--end">
-            <span className="only-desktop"><ThemeToggle /></span>
+            <ThemeToggle />
             <Link href="/account/join/" className="btn btn-ghost btn-sm masthead__join">Join free</Link>
             <Link href={`/${site.pages.newsletter}/`} className="btn btn-red btn-sm masthead__sub">Subscribe</Link>
           </div>

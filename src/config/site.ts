@@ -18,10 +18,7 @@ export const site = {
   locale: 'en_US',
   language: 'en',
   /** Square logo used for Google (Organization schema) and social previews. Served through the /wp-content proxy. */
-  logoSquare: '/wp-content/uploads/2026/09/Logo-Azadi-times-01-1024x1024.jpg',
-  favicon: '/wp-content/uploads/2026/08/cropped-Logo-Azadi-times-scaled-1-270x270.png',
-  /** Optional: path/URL of a horizontal logo image. If empty, the SVG wordmark is used. */
-  logoHorizontal: env('NEXT_PUBLIC_LOGO_URL'),
+  logoSquare: '/brand/og-logo.jpg',
   twitterHandle: '@azaditimes',
   social: [
     { name: 'Facebook', url: 'https://www.facebook.com/azaditimesdotcom/' },

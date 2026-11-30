@@ -9,25 +9,34 @@ import { SiteFooter } from '@/components/Footer'
 import './globals.css'
 
 // Self-hosted variable fonts (no third-party request, no layout shift)
-const newsreader = localFont({
-  src: [
-    { path: '../../node_modules/@fontsource-variable/newsreader/files/newsreader-latin-wght-normal.woff2', style: 'normal', weight: '200 800' },
-  ],
-  variable: '--f-serif',
+// Headlines: Playfair Display — high-contrast editorial serif
+const playfair = localFont({
+  src: [{ path: '../../node_modules/@fontsource-variable/playfair-display/files/playfair-display-latin-wght-normal.woff2', style: 'normal', weight: '400 900' }],
+  variable: '--f-display',
   display: 'swap',
   fallback: ['Georgia', 'Times New Roman', 'serif'],
   adjustFontFallback: 'Times New Roman',
 })
-// Italic is only used for opinion headlines/quotes: loaded on demand, never preloaded
-const newsreaderItalic = localFont({
-  src: [{ path: '../../node_modules/@fontsource-variable/newsreader/files/newsreader-latin-wght-italic.woff2', style: 'italic', weight: '200 800' }],
-  variable: '--f-serif-italic',
+// Opinion headlines & pull quotes only: loaded on demand, never preloaded
+const playfairItalic = localFont({
+  src: [{ path: '../../node_modules/@fontsource-variable/playfair-display/files/playfair-display-latin-wght-italic.woff2', style: 'italic', weight: '400 900' }],
+  variable: '--f-display-italic',
   display: 'swap',
   preload: false,
   adjustFontFallback: false,
 })
-const inter = localFont({
-  src: [{ path: '../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2', style: 'normal', weight: '100 900' }],
+// Reading text (article body, standfirsts): Source Serif 4 — built for long-form screen reading
+const sourceSerif = localFont({
+  src: [{ path: '../../node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2', style: 'normal', weight: '200 900' }],
+  variable: '--f-text',
+  display: 'swap',
+  preload: false,
+  fallback: ['Georgia', 'serif'],
+  adjustFontFallback: 'Times New Roman',
+})
+// Interface: DM Sans — clean, friendly, very legible on phones
+const dmSans = localFont({
+  src: [{ path: '../../node_modules/@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2', style: 'normal', weight: '100 1000' }],
   variable: '--f-sans',
   display: 'swap',
   fallback: ['system-ui', 'Segoe UI', 'Roboto', 'Arial', 'sans-serif'],
@@ -40,12 +49,11 @@ export const metadata: Metadata = {
   description: site.description,
   applicationName: site.name,
   robots,
-  icons: { icon: site.favicon, apple: site.favicon },
   manifest: '/manifest.webmanifest',
   alternates: {
     types: { 'application/rss+xml': [{ url: '/feed/', title: `${site.name} — RSS` }] },
   },
-  openGraph: { siteName: site.name, locale: site.locale, type: 'website', images: [{ url: site.logoSquare, width: 1024, height: 1024, alt: site.name }] },
+  openGraph: { siteName: site.name, locale: site.locale, type: 'website', images: [{ url: site.logoSquare, width: 1200, height: 1200, alt: site.name }] },
   twitter: { card: 'summary_large_image', site: site.twitterHandle },
   formatDetection: { telephone: false },
   verification: { google: process.env.GOOGLE_SITE_VERIFICATION || undefined },
@@ -61,13 +69,14 @@ export const viewport: Viewport = {
   initialScale: 1,
 }
 
+// Follows the phone/computer setting until the reader picks light or dark (saved per browser)
 const themeScript = `try{var t=localStorage.getItem('theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.dataset.theme='dark'}catch(e){}`
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const [idx, trending] = await Promise.all([safe(getCategoryIndex(), null), safe(getTopTags(14), [])])
   const ga = process.env.NEXT_PUBLIC_GA_ID
   return (
-    <html lang="en" className={`${newsreader.variable} ${newsreaderItalic.variable} ${inter.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${playfair.variable} ${playfairItalic.variable} ${sourceSerif.variable} ${dmSans.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <link rel="preconnect" href={new URL(process.env.WP_URL || 'https://azaditimes.com').origin} />

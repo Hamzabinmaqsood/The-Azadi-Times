@@ -80,7 +80,7 @@ export const organizationLd = () => ({
   '@id': `${SITE_URL}/#organization`,
   name: site.name,
   url: SITE_URL,
-  logo: { '@type': 'ImageObject', url: absoluteUrl(site.logoSquare), width: 1024, height: 1024 },
+  logo: { '@type': 'ImageObject', url: absoluteUrl(site.logoSquare), width: 1200, height: 1200 },
   sameAs: site.social.map((s) => s.url),
   publishingPrinciples: absoluteUrl(`/${site.pages.ethics}/`),
   correctionsPolicy: absoluteUrl(`/${site.pages.corrections}/`),

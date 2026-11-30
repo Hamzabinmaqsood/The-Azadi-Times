@@ -23,7 +23,7 @@ export function SiteFooter({ idx }: { idx: CategoryIndex | null }) {
         <div className="footer__top">
           <div className="footer__brand">
             <div>
-              <Wordmark size="sm" />
+              <Wordmark size="md" onDark />
               <p style={{ marginTop: 10, maxWidth: '52ch' }}>{site.description}</p>
             </div>
             <div className="footer__social">
