@@ -1,0 +1,55 @@
+import { NextResponse, type NextRequest } from 'next/server'
+
+/**
+ * Legacy WordPress URL handling, before routing:
+ *  - Rank Math sitemaps + RSS feeds  → served from WordPress with URLs rewritten (/api/wp-proxy)
+ *  - /?s=term                         → /search/?q=term
+ *  - /?p=123 short links              → canonical article (/api/shortlink)
+ *  - /amp/ suffixes                   → canonical page
+ */
+const SITEMAP = /^\/(sitemap_index\.xml|[a-z0-9_-]+-sitemap\d*\.xml|main-sitemap\.xsl|sitemap\.xml|wp-sitemap[\w-]*\.xml)$/i
+const FEED = /\/feed\/?$|\/feed\/(rss2?|atom|rdf)\/?$/i
+
+function toWp(req: NextRequest, wpPath: string) {
+  const url = req.nextUrl.clone()
+  url.pathname = '/api/wp-proxy/'
+  url.search = `?path=${encodeURIComponent(wpPath)}`
+  const headers = new Headers(req.headers)
+  headers.set('x-wp-path', wpPath)
+  return NextResponse.rewrite(url, { request: { headers } })
+}
+
+export function proxy(req: NextRequest) {
+  const { pathname, searchParams } = req.nextUrl
+
+  if (SITEMAP.test(pathname)) return toWp(req, pathname === '/sitemap.xml' ? '/sitemap_index.xml' : pathname)
+  if (FEED.test(pathname)) return toWp(req, pathname.endsWith('/') ? pathname : `${pathname}/`)
+
+  if (pathname === '/') {
+    const s = searchParams.get('s')
+    if (s !== null) return NextResponse.redirect(new URL(`/search/?q=${encodeURIComponent(s)}`, req.url), 301)
+    const p = searchParams.get('p')
+    if (p && /^\d+$/.test(p)) {
+      const url = req.nextUrl.clone()
+      url.pathname = '/api/shortlink/'
+      return NextResponse.rewrite(url) // keeps ?p=
+    }
+  }
+
+  // /some/article/amp/ or ?amp → canonical
+  if (/\/amp\/?$/.test(pathname) && pathname.length > 5) {
+    return NextResponse.redirect(new URL(pathname.replace(/amp\/?$/, ''), req.url), 301)
+  }
+  if (searchParams.has('amp')) {
+    const url = req.nextUrl.clone()
+    url.searchParams.delete('amp')
+    return NextResponse.redirect(url, 301)
+  }
+
+  return NextResponse.next()
+}
+
+export const config = {
+  // skip Next internals and static files (except the .xml/.xsl handled above)
+  matcher: ['/((?!_next/|api/|favicon\\.ico|wp-content/|wp-includes/|.*\\.(?:png|jpg|jpeg|gif|webp|avif|svg|ico|woff2?|css|js|txt|webmanifest)$).*)'],
+}

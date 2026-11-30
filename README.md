@@ -1,0 +1,65 @@
+# The Azadi Times — Front End (Headless WordPress + Next.js)
+
+WordPress stays where your team writes. This app is the new public website: every article, page, author, category, tag, image and **every existing URL** keeps working.
+
+```
+Readers ──► azaditimes.com  (this Next.js app on Hostinger Node.js)
+                 │  cached pages, refreshed the moment you publish
+                 ▼
+            cms.azaditimes.com  (WordPress: wp-admin, REST API, images, Rank Math)
+```
+
+## What's inside
+
+| Area | Details |
+|---|---|
+| **Homepage** | Lead package + live “Latest” rail, Must Read, Kashmir, Public Rights Movement (JKJAAC) spotlight, Opinion & Analysis, World, Across the Region (GB / Ladakh / Dadyal), newsletter, From Our Writers, History & Heritage, Environment, Business & Technology, Travel, Culture, Education / Health / Sport, Join, Multimedia, Islamic World, Explore topics, and an evergreen SEO “About” block. A story never appears twice on the page. |
+| **Header** | Date bar, masthead, **sticky, horizontally scrolling section bar** (swipe on mobile, arrows on desktop), trending-topics strip, full section menu, dark mode. |
+| **Articles** | Breadcrumbs, reading-progress bar, byline, share (WhatsApp, Facebook, X, Telegram, copy, native share), “Read more” links inside the story, in-article ad, topics, author box, newsletter, comments, related + latest grids. |
+| **Listings** | Category (with sub-section chips), tag, author, latest, search, all-topics. WordPress-style `/page/2/` pagination. |
+| **Accounts** | Join / sign in / account page / sign out (WordPress users, role *subscriber*). |
+| **Newsletter** | Sign-up blocks everywhere → MailPoet. |
+| **SEO** | Rank Math titles, descriptions & schema reused per URL; NewsArticle/Breadcrumb/Organization/WebSite JSON-LD fallback; canonical URLs; `max-image-preview:large`; Rank Math sitemaps + RSS served from the new domain; Google News sitemap at `/sitemap-news.xml`; robots.txt. |
+| **URL safety** | Any old path ending in a post slug → one 301 to the canonical URL. Unknown URLs ask WordPress how it would redirect (Rank Math redirections, changed slugs). `/?p=123`, `/?s=`, `/amp/`, `/page/N/`, old `/wp-content/` image URLs all keep working. |
+| **Performance** | Server-rendered HTML; no client JS for links or images; self-hosted fonts; responsive AVIF/WebP; off-screen sections not rendered until needed; ad space reserved (CLS = 0); AdSense loads only near the slot. |
+
+## 1. WordPress side (one time)
+
+1. **WP Admin → Plugins → Add New → Upload Plugin** → choose `azadi-headless.zip` (built from `wordpress/azadi-headless.php`) → **Install Now** → **Activate**.
+2. **Settings → Azadi Headless**: enter the front-end URL (staging: `https://new.azaditimes.com`) and **Save**.
+   Copy the two generated secrets into the Hostinger app as `HEADLESS_SECRET` and `REVALIDATE_SECRET`.
+3. **Rank Math SEO → Dashboard → switch to _Advanced Mode_**, then **Rank Math SEO → General Settings → Others → “Headless CMS Support” → ON → Save**.
+   (Optional — without it the site still builds titles/descriptions/schema itself.)
+4. Leave the security plugin blocking `/wp-json/wp/v2/users` — the plugin provides a safe author endpoint.
+
+## 2. Deploy on Hostinger (staging first)
+
+1. Push this folder to a GitHub repo.
+2. hPanel → **Websites → Add website → Node.js web app → GitHub** → pick the repo.
+   Framework: **Next.js** · Node **22** · Build: `npm run build` · Start: `npm start`.
+3. Add the environment variables from `.env.example` (staging values: `SITE_URL=https://new.azaditimes.com`, `WP_URL=https://azaditimes.com`, `SITE_INDEXABLE=false`).
+4. Attach the domain `new.azaditimes.com`. Every `git push` redeploys.
+
+## 3. Go-live checklist (domain switch)
+
+1. In hPanel, give WordPress the domain **cms.azaditimes.com** (WordPress → Settings → General: both URLs → `https://cms.azaditimes.com`, or use Hostinger’s “change domain” tool). Keep the same database.
+2. Point **azaditimes.com** at the Node.js app.
+3. Change env on the app: `WP_URL=https://cms.azaditimes.com`, `SITE_URL=https://azaditimes.com`, `SITE_INDEXABLE=true` → redeploy.
+4. WP Admin → Settings → Azadi Headless: front-end URL `https://azaditimes.com`, tick **Send old-theme visitors to the new site** → Save.
+5. Google Search Console: submit `https://azaditimes.com/sitemap_index.xml` and `/sitemap-news.xml`; watch *Pages → Not found* for a week.
+6. Spot-check old links from Google results — each should open directly or with a single 301.
+
+## Editing the site
+
+- Brand colours, fonts, spacing: `src/app/globals.css` (top of file).
+- Section bar order and labels, homepage blocks and their order: `src/config/sections.ts`.
+- Social links, page slugs, tagline: `src/config/site.ts`.
+- New posts appear within seconds of publishing (WordPress pings `/api/revalidate/`); everything also refreshes every 5 minutes as a safety net.
+
+## Local development
+
+```bash
+cp .env.example .env.local   # fill in values
+npm install
+npm run dev                  # http://localhost:3000
+```

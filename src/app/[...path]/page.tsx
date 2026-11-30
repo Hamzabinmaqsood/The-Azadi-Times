@@ -1,0 +1,286 @@
+/**
+ * Every WordPress permalink lands here: /news/kashmir/politics/{slug}/, /articles/{slug}/, /about-us/ …
+ * The URL is matched by its last segment (the slug). If the visitor arrived on any other path
+ * (old category, missing parent, typo'd folder), they get a single 301 to the canonical URL — so no backlink breaks.
+ */
+import type { Metadata } from 'next'
+import Link from '@/components/Link'
+import { notFound, permanentRedirect } from 'next/navigation'
+import { absoluteUrl, site } from '@/config/site'
+import { getCategoryIndex, getComments, getPageBySlug, getPostBySlug, getPosts, getPostsInSections, getRankMathHead, probeWpRedirect, safe } from '@/lib/wp'
+import { articleMetadata, breadcrumbLd, newsArticleLd, parseHead, robots } from '@/lib/seo'
+import { formatFull, initials } from '@/lib/format'
+import { countTopLevelParagraphs, splitAfterParagraphs } from '@/lib/html'
+import type { Page, Story } from '@/lib/types'
+import { Crumbs, JsonLd, NewsletterCTA, RawJsonLd } from '@/components/Blocks'
+import { SectionHead, StoryCard, StoryImage, pillarClass } from '@/components/Story'
+import { AdSlot, ReadingProgress, ShareBar } from '@/components/client/Widgets'
+import { CommentForm } from '@/components/client/Forms'
+import { Comments } from '@/components/Comments'
+
+export const revalidate = 300
+export const dynamicParams = true
+export async function generateStaticParams() {
+  return [] // build nothing up front; each URL is rendered on first visit, then cached (ISR)
+}
+
+type Props = { params: Promise<{ path: string[] }> }
+
+type Resolved = { kind: 'post'; post: Story } | { kind: 'page'; page: Page }
+
+async function resolve(segs: string[]): Promise<Resolved> {
+  const clean = segs.map((s) => decodeURIComponent(s)).filter(Boolean)
+  const path = `/${clean.map(encodeURIComponent).join('/')}/`.toLowerCase()
+  const slug = clean[clean.length - 1]?.toLowerCase()
+  if (!slug || slug.length > 200) notFound()
+
+  const post = await getPostBySlug(slug)
+  if (post) {
+    if (post.path.toLowerCase() !== path) permanentRedirect(post.path)
+    return { kind: 'post', post }
+  }
+  const pages = await getPageBySlug(slug)
+  const exact = pages.find((p) => p.path.toLowerCase() === path)
+  if (exact) return { kind: 'page', page: exact }
+  if (pages.length === 1) permanentRedirect(pages[0].path)
+
+  const target = await probeWpRedirect(path)
+  if (target) permanentRedirect(target)
+  notFound()
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const r = await resolve((await params).path)
+  if (r.kind === 'post') {
+    const head = await getRankMathHead(r.post.path)
+    return articleMetadata(r.post, head ? parseHead(head) : null)
+  }
+  const head = await getRankMathHead(r.page.path)
+  const parsed = head ? parseHead(head) : null
+  return {
+    title: { absolute: parsed?.title || `${r.page.title.replace(/\s*\|\s*The Azadi Times$/, '')} | ${site.name}` },
+    description: parsed?.description || r.page.excerpt,
+    alternates: { canonical: absoluteUrl(r.page.path) },
+    robots,
+    openGraph: { type: 'website', url: absoluteUrl(r.page.path), title: parsed?.og.title || r.page.title, images: r.page.image ? [r.page.image.src] : undefined },
+  }
+}
+
+export default async function Page({ params }: Props) {
+  const r = await resolve((await params).path)
+  return r.kind === 'post' ? <Article post={r.post} /> : <StaticPage page={r.page} />
+}
+
+/* =================================================================== article */
+
+async function Article({ post }: { post: Story }) {
+  const now = Date.now()
+  const idx = await getCategoryIndex()
+  const cat = post.category
+  const [related, latest, comments, head] = await Promise.all([
+    cat ? safe(getPostsInSections([cat.slug], { perPage: 9, exclude: [post.id] }), null) : null,
+    safe(getPosts({ perPage: 10, exclude: [post.id] }), null),
+    post.commentStatus === 'open' ? getComments(post.id) : Promise.resolve([]),
+    getRankMathHead(post.path),
+  ])
+  const rel = related?.items ?? []
+  const lat = (latest?.items ?? []).filter((s) => !rel.slice(0, 6).some((r) => r.id === s.id))
+  const url = absoluteUrl(post.path)
+
+  const crumbs = [{ name: 'Home', path: '/' }, ...(cat ? [...idx.ancestors(cat), cat].map((c) => ({ name: c.name, path: c.path })) : [])]
+  const parsed = head ? parseHead(head) : null
+  const hasRankMathSchema = !!parsed?.jsonLd.length
+  const hasBreadcrumbs = parsed?.jsonLd.some((j) => j.includes('BreadcrumbList'))
+
+  // Keep-reading modules placed between paragraphs
+  const html = post.contentHtml || ''
+  const paras = countTopLevelParagraphs(html)
+  const parts = paras >= 5 ? splitAfterParagraphs(html, [3, 7]) : [html]
+  const inline1 = rel.slice(0, 2)
+  const inline2 = rel.slice(2, 4)
+  const updated = new Date(post.modified).getTime() - new Date(post.date).getTime() > 30 * 60_000
+
+  return (
+    <>
+      <ReadingProgress />
+      {hasRankMathSchema ? parsed!.jsonLd.map((j, i) => <RawJsonLd key={i} json={j} />) : <JsonLd data={newsArticleLd(post)} />}
+      {!hasBreadcrumbs && <JsonLd data={breadcrumbLd(crumbs.concat({ name: post.title, path: post.path }))} />}
+
+      <article className={`container article ${pillarClass(post)}`}>
+        <div className="article__layout">
+          <div className="article__main">
+            <header className="article__header">
+              <Crumbs items={crumbs} />
+              {cat && <Link href={cat.path} className="kicker">{cat.short}</Link>}
+              <h1 className="article__title">{post.title}</h1>
+              {post.excerpt && <p className="article__dek">{post.excerpt}</p>}
+              <div className="byline">
+                <div className="byline__who">
+                  <span className="avatar">
+                    {post.author.avatar ? <img src={post.author.avatar} alt="" width={40} height={40} /> : initials(post.author.name)}
+                  </span>
+                  <div>
+                    <div className="byline__name">
+                      By {post.author.path ? <Link href={post.author.path} rel="author">{post.author.name}</Link> : post.author.name}
+                    </div>
+                    <div className="byline__dates">
+                      <time dateTime={post.date}>{formatFull(post.date)}</time>
+                      {updated && <> · Updated <time dateTime={post.modified}>{formatFull(post.modified)}</time></>}
+                      {post.readingTime ? <> · {post.readingTime} min read</> : null}
+                    </div>
+                  </div>
+                </div>
+                <ShareBar url={url} title={post.title} />
+              </div>
+            </header>
+
+            {post.image && (
+              <figure className="article__figure">
+                <StoryImage image={post.image} ratio="wide" preload quality={75} sizes="(min-width: 1060px) 760px, 100vw" />
+                {(post.image.caption || post.image.alt) && <figcaption>{post.image.caption || post.image.alt}</figcaption>}
+              </figure>
+            )}
+
+            <div className="prose">
+              {parts.map((part, i) => (
+                <ArticlePart key={i} html={part} after={i === 0 && parts.length > 1 ? 'read1' : i === 1 && parts.length > 2 ? 'ad' : null} inline={i === 0 ? inline1 : inline2} />
+              ))}
+            </div>
+
+            {post.tags.length > 0 && (
+              <div className="article__tags">
+                <span>Topics:</span>
+                {post.tags.map((t) => (
+                  <Link key={t.id} href={t.path} className="chip">{t.name}</Link>
+                ))}
+              </div>
+            )}
+
+            <p className="notice">
+              Spotted an error? <Link href={`/${site.pages.contact}/`}>Tell us</Link> — read our <Link href={`/${site.pages.corrections}/`}>corrections policy</Link>.
+            </p>
+
+            {post.author.path && (
+              <div className="author-box">
+                <span className="avatar avatar--lg">
+                  {post.author.avatar ? <img src={post.author.avatar} alt="" width={72} height={72} /> : initials(post.author.name)}
+                </span>
+                <div>
+                  <strong><Link href={post.author.path}>{post.author.name}</Link></strong>
+                  {post.author.bio && <p>{post.author.bio}</p>}
+                  <p><Link href={post.author.path} className="kicker">More from this author →</Link></p>
+                </div>
+              </div>
+            )}
+
+            <div style={{ marginTop: 40 }}>
+              <NewsletterCTA source="article" compact />
+            </div>
+
+            {post.commentStatus === 'open' && (
+              <section className="comments" id="comments" aria-labelledby="comments-title">
+                <h2 id="comments-title">{comments.length ? `${comments.length} comment${comments.length === 1 ? '' : 's'}` : 'Comments'}</h2>
+                <Comments comments={comments} />
+                <CommentForm postId={post.id} />
+              </section>
+            )}
+          </div>
+
+          <aside className="article__aside" aria-label="More stories">
+            <div className="sticky">
+              <AdSlot kind="rect" />
+              {lat.length > 0 && (
+                <div className="rail">
+                  <h2 className="rail__title"><span className="live-dot" aria-hidden="true" />Latest</h2>
+                  <ol className="rail__list">
+                    {lat.slice(0, 6).map((s) => (
+                      <li key={s.id}>
+                        <time dateTime={s.date}>{new Date(s.date).getTime() > now - 864e5 ? new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Karachi' }).format(new Date(s.date)) : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Karachi' }).format(new Date(s.date))}</time>
+                        <Link href={s.path}>{s.title}</Link>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+            </div>
+          </aside>
+        </div>
+      </article>
+
+      {rel.length > 4 && (
+        <section className={`container section ${pillarClass(post)}`}>
+          <SectionHead title={`More from ${cat?.short ?? 'The Azadi Times'}`} href={cat?.path} pillar={cat?.pillar} />
+          <div className="grid grid-4">
+            {rel.slice(4, 8).map((s) => (
+              <StoryCard key={s.id} story={s} now={now} size="sm" sizes="(min-width: 900px) 300px, 90vw" />
+            ))}
+          </div>
+        </section>
+      )}
+      {lat.length > 6 && (
+        <section className="container section">
+          <SectionHead title="Latest news" href="/latest/" />
+          <div className="grid grid-4">
+            {lat.slice(6, 10).map((s) => (
+              <StoryCard key={s.id} story={s} now={now} size="sm" sizes="(min-width: 900px) 300px, 90vw" />
+            ))}
+          </div>
+        </section>
+      )}
+    </>
+  )
+}
+
+function ArticlePart({ html, after, inline }: { html: string; after: 'read1' | 'ad' | null; inline: Story[] }) {
+  return (
+    <>
+      <div className="part" dangerouslySetInnerHTML={{ __html: html }} />
+      {after === 'read1' && inline.length > 0 && <InlineRead stories={inline} />}
+      {after === 'ad' && (
+        <>
+          <div className="inline-ad"><AdSlot kind="inline" /></div>
+          {inline.length > 0 && <InlineRead stories={inline} />}
+        </>
+      )}
+    </>
+  )
+}
+
+function InlineRead({ stories }: { stories: Story[] }) {
+  return (
+    <aside className="inline-read" aria-label="Related stories">
+      <p className="inline-read__label">Read more</p>
+      <ul>
+        {stories.map((s) => (
+          <li key={s.id}><Link href={s.path}>{s.title}</Link></li>
+        ))}
+      </ul>
+    </aside>
+  )
+}
+
+/* =================================================================== static page */
+
+async function StaticPage({ page }: { page: Page }) {
+  const isNewsletter = page.slug === site.pages.newsletter
+  const title = page.title.replace(/\s*\|\s*The Azadi Times.*$/, '')
+  return (
+    <>
+      <JsonLd data={breadcrumbLd([{ name: 'Home', path: '/' }, { name: title, path: page.path }])} />
+      <article className="container article">
+        <div className="article__main" style={{ marginInline: 'auto' }}>
+          <header className="article__header">
+            <Crumbs items={[{ name: 'Home', path: '/' }, { name: title, path: page.path }]} />
+            <h1 className="article__title">{title}</h1>
+          </header>
+          {isNewsletter && (
+            <div style={{ marginTop: 28 }}>
+              <NewsletterCTA source="newsletter-page" />
+            </div>
+          )}
+          <div className="prose prose--page" dangerouslySetInnerHTML={{ __html: page.contentHtml }} />
+        </div>
+      </article>
+    </>
+  )
+}
