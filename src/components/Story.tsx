@@ -9,7 +9,7 @@ export const pillarClass = (s?: Pick<Story, 'category'>) => `pl-${s?.category?.p
 
 /**
  * The Azadi Times nameplate (official maple-leaf logo).
- * Drawn as a CSS background so only the light OR dark version is downloaded.
+ * One bright-red artwork that reads well on white, dark mode and the navy footer.
  */
 export function Wordmark({ size = 'lg', onDark = false }: { size?: 'lg' | 'sm' | 'md'; onDark?: boolean }) {
   return (

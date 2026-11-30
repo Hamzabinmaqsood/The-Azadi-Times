@@ -19,8 +19,23 @@ function toWp(req: NextRequest, wpPath: string) {
   return NextResponse.rewrite(url, { request: { headers } })
 }
 
+const SITE = (() => {
+  try {
+    return new URL(process.env.SITE_URL || 'https://azaditimes.com')
+  } catch {
+    return new URL('https://azaditimes.com')
+  }
+})()
+const LIVE = process.env.SITE_INDEXABLE !== 'false'
+
 export function proxy(req: NextRequest) {
   const { pathname, searchParams } = req.nextUrl
+
+  // One public address: www.azaditimes.com and the temporary Hostinger address → azaditimes.com
+  const host = (req.headers.get('x-forwarded-host') || req.headers.get('host') || '').split(':')[0].toLowerCase()
+  if (LIVE && host && host !== SITE.hostname && (host === `www.${SITE.hostname}` || host.endsWith('.hostingersite.com'))) {
+    return NextResponse.redirect(new URL(pathname + req.nextUrl.search, SITE.origin), 301)
+  }
 
   if (SITEMAP.test(pathname)) return toWp(req, pathname === '/sitemap.xml' ? '/sitemap_index.xml' : pathname)
   if (FEED.test(pathname)) return toWp(req, pathname.endsWith('/') ? pathname : `${pathname}/`)
