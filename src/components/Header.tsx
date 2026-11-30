@@ -76,9 +76,6 @@ export function SiteHeader({ idx, trending }: { idx: CategoryIndex | null; trend
                 </ul>
               </div>
             </MenuDrawer>
-            <Link href="/search/" className="icon-btn" aria-label="Search">
-              <SearchIcon />
-            </Link>
           </div>
 
           <div className="masthead__brand">
@@ -87,9 +84,13 @@ export function SiteHeader({ idx, trending }: { idx: CategoryIndex | null; trend
           </div>
 
           <div className="masthead__side masthead__side--end">
-            <ThemeToggle />
             <Link href="/account/join/" className="btn btn-ghost btn-sm masthead__join">Join free</Link>
             <Link href={`/${site.pages.newsletter}/`} className="btn btn-red btn-sm masthead__sub">Subscribe</Link>
+            <Link href="/search/" className="icon-btn masthead__search" aria-label="Search">
+              <SearchIcon />
+            </Link>
+            {/* theme switch always sits in the far corner */}
+            <ThemeToggle />
           </div>
         </div>
       </div>
