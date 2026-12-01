@@ -28,6 +28,22 @@ function loadAdsense() {
   return scriptPromise
 }
 
+/**
+ * Google Auto ads: when only the publisher ID is set (no ad-unit IDs), load AdSense once,
+ * after the page has finished loading, and let Google place ads automatically.
+ */
+export function AutoAds() {
+  useEffect(() => {
+    if (!AD_CLIENT || SLOTS.leader || SLOTS.rect || SLOTS.inline) return
+    const start = () => void loadAdsense()
+    const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback
+    const run = () => (idle ? idle(start, { timeout: 4000 }) : setTimeout(start, 2500))
+    if (document.readyState === 'complete') run()
+    else window.addEventListener('load', run, { once: true })
+  }, [])
+  return null
+}
+
 export function AdSlot({ kind = 'leader', className = '' }: { kind?: 'leader' | 'rect' | 'inline'; className?: string }) {
   const ref = useRef<HTMLDivElement>(null)
   const slot = SLOTS[kind]

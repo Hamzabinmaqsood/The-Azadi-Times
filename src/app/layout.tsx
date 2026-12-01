@@ -6,6 +6,7 @@ import { robots } from '@/lib/seo'
 import { getCategoryIndex, getTopTags, safe } from '@/lib/wp'
 import { SiteHeader } from '@/components/Header'
 import { SiteFooter } from '@/components/Footer'
+import { AutoAds } from '@/components/client/Widgets'
 import './globals.css'
 
 // Self-hosted variable fonts (no third-party request, no layout shift)
@@ -85,6 +86,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <SiteHeader idx={idx} trending={trending} />
         <main id="main">{children}</main>
         <SiteFooter idx={idx} />
+        <AutoAds />
         {ga && (
           <>
             <Script src={`https://www.googletagmanager.com/gtag/js?id=${ga}`} strategy="lazyOnload" />
