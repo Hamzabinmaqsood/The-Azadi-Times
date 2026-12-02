@@ -71,7 +71,7 @@ export function AdSlot({ kind = 'leader', className = '' }: { kind?: 'leader' | 
   }
   return (
     <div ref={ref} className={cls}>
-      <ins className="adsbygoogle" style={{ display: 'block', width: '100%' }} data-ad-client={AD_CLIENT} data-ad-slot={slot} data-ad-format={kind === 'inline' ? 'fluid' : 'auto'} data-ad-layout={kind === 'inline' ? 'in-article' : undefined} data-full-width-responsive="true" />
+      <ins className="adsbygoogle" style={{ display: 'block', width: '100%' }} data-ad-client={AD_CLIENT} data-ad-slot={slot} data-ad-format="auto" data-full-width-responsive="true" />
     </div>
   )
 }
