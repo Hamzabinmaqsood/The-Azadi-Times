@@ -95,9 +95,16 @@ async function Article({ post }: { post: Story }) {
   // Keep-reading modules placed between paragraphs
   const html = post.contentHtml || ''
   const paras = countTopLevelParagraphs(html)
-  const parts = paras >= 5 ? splitAfterParagraphs(html, [3, 7]) : [html]
-  const inline1 = rel.slice(0, 2)
-  const inline2 = rel.slice(2, 4)
+  // Where to place modules between paragraphs: an ad early (after p3), "Read more" links,
+  // a second ad in long stories. Short or page-builder articles get the ad right after the text.
+  const plan: { after: number; kind: 'ad' | 'read'; stories?: Story[] }[] = []
+  if (paras >= 3) plan.push({ after: 2, kind: 'read', stories: rel.slice(0, 2) })
+  if (paras >= 4) plan.push({ after: Math.min(4, paras - 1), kind: 'ad' })
+  if (paras >= 9) plan.push({ after: 7, kind: 'read', stories: rel.slice(2, 4) })
+  if (paras >= 12) plan.push({ after: 10, kind: 'ad' })
+  const steps = plan.filter((m, i) => m.kind === 'ad' || (m.stories?.length ?? 0) > 0).filter((m, i, arr) => arr.findIndex((x) => x.after === m.after) === i)
+  const parts = steps.length ? splitAfterParagraphs(html, steps.map((m) => m.after)) : [html]
+  const adInText = steps.some((m) => m.kind === 'ad')
   const updated = new Date(post.modified).getTime() - new Date(post.date).getTime() > 30 * 60_000
 
   return (
@@ -143,8 +150,11 @@ async function Article({ post }: { post: Story }) {
 
             <div className="prose">
               {parts.map((part, i) => (
-                <ArticlePart key={i} html={part} after={i === 0 && parts.length > 1 ? 'read1' : i === 1 && parts.length > 2 ? 'ad' : null} inline={i === 0 ? inline1 : inline2} />
+                <ArticlePart key={i} html={part} module={steps[i]} />
               ))}
+              {!adInText && (
+                <div className="inline-ad"><AdSlot kind="inline" /></div>
+              )}
             </div>
 
             {post.tags.length > 0 && (
@@ -231,16 +241,13 @@ async function Article({ post }: { post: Story }) {
   )
 }
 
-function ArticlePart({ html, after, inline }: { html: string; after: 'read1' | 'ad' | null; inline: Story[] }) {
+function ArticlePart({ html, module }: { html: string; module?: { kind: 'ad' | 'read'; stories?: Story[] } }) {
   return (
     <>
       <div className="part" dangerouslySetInnerHTML={{ __html: html }} />
-      {after === 'read1' && inline.length > 0 && <InlineRead stories={inline} />}
-      {after === 'ad' && (
-        <>
-          <div className="inline-ad"><AdSlot kind="inline" /></div>
-          {inline.length > 0 && <InlineRead stories={inline} />}
-        </>
+      {module?.kind === 'read' && module.stories?.length ? <InlineRead stories={module.stories} /> : null}
+      {module?.kind === 'ad' && (
+        <div className="inline-ad"><AdSlot kind="inline" /></div>
       )}
     </>
   )

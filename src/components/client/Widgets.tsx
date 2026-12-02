@@ -29,12 +29,12 @@ function loadAdsense() {
 }
 
 /**
- * Google Auto ads: when only the publisher ID is set (no ad-unit IDs), load AdSense once,
- * after the page has finished loading, and let Google place ads automatically.
+ * Loads AdSense once, after the page has finished loading. This also enables Google Auto ads
+ * (extra ads Google places itself, if Auto ads is on in AdSense). Set NEXT_PUBLIC_ADSENSE_AUTO=false to use only our fixed slots.
  */
 export function AutoAds() {
   useEffect(() => {
-    if (!AD_CLIENT || SLOTS.leader || SLOTS.rect || SLOTS.inline) return
+    if (!AD_CLIENT || process.env.NEXT_PUBLIC_ADSENSE_AUTO === 'false') return
     const start = () => void loadAdsense()
     const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback
     const run = () => (idle ? idle(start, { timeout: 4000 }) : setTimeout(start, 2500))
