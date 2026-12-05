@@ -24,6 +24,9 @@ import { ListingView, parsePaging } from '@/components/Listing'
 import { SectionHead, StoryCard, StoryImage, pillarClass } from '@/components/Story'
 import { HomeBlock, LeadPackage, TopicsBlock } from '@/components/home/Sections'
 import { AdSlot, ReadingProgress, ShareBar } from '@/components/client/Widgets'
+import { ListenButton } from '@/components/client/Listen'
+import { PreferredSource } from '@/components/client/PreferredSource'
+import { KeepReading, type ReadingTab } from '@/components/KeepReading'
 import { urSections } from '@/components/ur/Chrome'
 
 export const revalidate = 300
@@ -248,6 +251,7 @@ function AboutUr({ idx }: { idx: UrCategoryIndex }) {
             <li><a className="chip" href="/" lang="en">English edition</a></li>
             <li><Link className="chip" href={`/${site.pages.about}/`}>ہمارے بارے میں</Link></li>
           </ul>
+          <div style={{ marginTop: 22 }}><PreferredSource lang="ur" compact /></div>
         </div>
       </div>
     </section>
@@ -350,13 +354,21 @@ async function Article({ post, seo }: { post: Story; seo?: AioHead }) {
   const now = Date.now()
   const idx = await getUrCategoryIndex()
   const cat = post.category
-  const [related, latest] = await Promise.all([
-    cat ? safe(getUrPostsInCategory(cat.id, { perPage: 9, exclude: [post.id] }), null) : null,
-    safe(getUrPosts({ perPage: 10, exclude: [post.id] }), null),
+  const ownTop = cat ? (idx.ancestors(cat)[0] ?? cat) : undefined
+  const others = urSections(idx).filter((c) => c.id !== ownTop?.id).slice(0, 3)
+  const [related, latest, ...extra] = await Promise.all([
+    cat ? safe(getUrPostsInCategory(cat.id, { perPage: 12, exclude: [post.id] }), null) : null,
+    safe(getUrPosts({ perPage: 16, exclude: [post.id] }), null),
+    ...others.map((c) => safe(getUrPostsInCategory(c.id, { perPage: 8, exclude: [post.id] }), null)),
   ])
   setLang('ur')
   const rel = related?.items ?? []
   const lat = (latest?.items ?? []).filter((s) => !rel.slice(0, 6).some((r) => r.id === s.id))
+  const reading: ReadingTab[] = [
+    { id: 'latest', label: 'تازہ ترین', href: '/urdu/latest/', more: 'تمام تازہ خبریں ←', stories: lat.slice(6) },
+    ...(cat ? [{ id: 'section', label: cat.short, href: cat.path, more: `${cat.short} سے مزید ←`, stories: rel.slice(4) }] : []),
+    ...others.map((c, i) => ({ id: `c${c.id}`, label: c.short, href: c.path, more: `${c.short} سے مزید ←`, stories: extra[i]?.items ?? [] })),
+  ]
   const url = absoluteUrl(post.path)
   const crumbs = [{ name: 'سرورق', path: HOME }, ...(cat ? [...idx.ancestors(cat), cat].map((c) => ({ name: c.name, path: c.path })) : [])]
 
@@ -398,7 +410,10 @@ async function Article({ post, seo }: { post: Story; seo?: AioHead }) {
                     </div>
                   </div>
                 </div>
-                <ShareBar url={url} title={post.title} />
+                <div className="byline__actions">
+                  <ListenButton lang="ur" title={post.title} dek={post.excerpt} minutes={post.readingTime} />
+                  <ShareBar url={url} title={post.title} />
+                </div>
               </div>
             </header>
 
@@ -426,6 +441,8 @@ async function Article({ post, seo }: { post: Story; seo?: AioHead }) {
                 ))}
               </div>
             )}
+
+            <PreferredSource lang="ur" />
 
             <p className="notice">
               کوئی غلطی نظر آئی؟ <Link href={`/${site.pages.contact}/`}>ہمیں بتائیں</Link>۔
@@ -457,26 +474,7 @@ async function Article({ post, seo }: { post: Story; seo?: AioHead }) {
         </div>
       </article>
 
-      {rel.length > 4 && (
-        <section className={`container section ${pillarClass(post)}`}>
-          <SectionHead title={`${cat?.short ?? 'دی آزادی ٹائمز'} سے مزید`} href={cat?.path} pillar={cat?.pillar} />
-          <div className="grid grid-4">
-            {rel.slice(4, 8).map((s) => (
-              <StoryCard key={s.id} story={s} now={now} size="sm" sizes="(min-width: 900px) 300px, 90vw" />
-            ))}
-          </div>
-        </section>
-      )}
-      {lat.length > 6 && (
-        <section className="container section">
-          <SectionHead title="تازہ ترین خبریں" href="/urdu/latest/" />
-          <div className="grid grid-4">
-            {lat.slice(6, 10).map((s) => (
-              <StoryCard key={s.id} story={s} now={now} size="sm" sizes="(min-width: 900px) 300px, 90vw" />
-            ))}
-          </div>
-        </section>
-      )}
+      <KeepReading title="مزید پڑھیں" tabs={reading} now={now} />
     </>
   )
 }

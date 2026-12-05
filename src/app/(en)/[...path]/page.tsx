@@ -15,6 +15,10 @@ import type { Page, Story } from '@/lib/types'
 import { Crumbs, JsonLd, NewsletterCTA, RawJsonLd } from '@/components/Blocks'
 import { SectionHead, StoryCard, StoryImage, pillarClass } from '@/components/Story'
 import { AdSlot, ReadingProgress, ShareBar } from '@/components/client/Widgets'
+import { ListenButton } from '@/components/client/Listen'
+import { PreferredSource } from '@/components/client/PreferredSource'
+import { KeepReading, type ReadingTab } from '@/components/KeepReading'
+import { keepReadingTabs } from '@/config/sections'
 import { CommentForm } from '@/components/client/Forms'
 import { Comments } from '@/components/Comments'
 
@@ -77,14 +81,25 @@ async function Article({ post }: { post: Story }) {
   const now = Date.now()
   const idx = await getCategoryIndex()
   const cat = post.category
-  const [related, latest, comments, head] = await Promise.all([
-    cat ? safe(getPostsInSections([cat.slug], { perPage: 9, exclude: [post.id] }), null) : null,
-    safe(getPosts({ perPage: 10, exclude: [post.id] }), null),
+  const own = new Set([cat?.slug, ...(cat ? idx.ancestors(cat).map((c) => c.slug) : [])].filter(Boolean) as string[])
+  const extraTabs = keepReadingTabs.filter((t) => t.slugs && !t.slugs.some((s) => own.has(s)))
+  const [related, latest, comments, head, ...extra] = await Promise.all([
+    cat ? safe(getPostsInSections([cat.slug], { perPage: 12, exclude: [post.id] }), null) : null,
+    safe(getPosts({ perPage: 16, exclude: [post.id] }), null),
     post.commentStatus === 'open' ? getComments(post.id) : Promise.resolve([]),
     getRankMathHead(post.path),
+    ...extraTabs.map((t) => safe(getPostsInSections(t.slugs!, { perPage: 8, exclude: [post.id] }), null)),
   ])
   const rel = related?.items ?? []
   const lat = (latest?.items ?? []).filter((s) => !rel.slice(0, 6).some((r) => r.id === s.id))
+  const reading: ReadingTab[] = keepReadingTabs.flatMap((t): ReadingTab[] => {
+    if (t.kind === 'latest') return [{ id: t.id, label: t.label ?? 'Latest', href: '/latest/', more: 'All latest news →', stories: lat.slice(6) }]
+    if (t.kind === 'section') return cat ? [{ id: t.id, label: cat.short, href: cat.path, more: `More from ${cat.short} →`, stories: rel.slice(4) }] : []
+    const i = extraTabs.indexOf(t)
+    if (i < 0) return []
+    const first = idx.bySlug.get(t.slugs![0])
+    return [{ id: t.id, label: t.label ?? first?.short ?? t.id, href: first?.path, more: `More ${t.label ?? ''} →`, stories: (extra[i] as { items: Story[] } | null)?.items ?? [] }]
+  })
   const url = absoluteUrl(post.path)
 
   const crumbs = [{ name: 'Home', path: '/' }, ...(cat ? [...idx.ancestors(cat), cat].map((c) => ({ name: c.name, path: c.path })) : [])]
@@ -137,7 +152,10 @@ async function Article({ post }: { post: Story }) {
                     </div>
                   </div>
                 </div>
-                <ShareBar url={url} title={post.title} />
+                <div className="byline__actions">
+                  <ListenButton title={post.title} dek={post.excerpt} minutes={post.readingTime} />
+                  <ShareBar url={url} title={post.title} />
+                </div>
               </div>
             </header>
 
@@ -165,6 +183,8 @@ async function Article({ post }: { post: Story }) {
                 ))}
               </div>
             )}
+
+            <PreferredSource />
 
             <p className="notice">
               Spotted an error? <Link href={`/${site.pages.contact}/`}>Tell us</Link> — read our <Link href={`/${site.pages.corrections}/`}>corrections policy</Link>.
@@ -217,26 +237,7 @@ async function Article({ post }: { post: Story }) {
         </div>
       </article>
 
-      {rel.length > 4 && (
-        <section className={`container section ${pillarClass(post)}`}>
-          <SectionHead title={`More from ${cat?.short ?? 'The Azadi Times'}`} href={cat?.path} pillar={cat?.pillar} />
-          <div className="grid grid-4">
-            {rel.slice(4, 8).map((s) => (
-              <StoryCard key={s.id} story={s} now={now} size="sm" sizes="(min-width: 900px) 300px, 90vw" />
-            ))}
-          </div>
-        </section>
-      )}
-      {lat.length > 6 && (
-        <section className="container section">
-          <SectionHead title="Latest news" href="/latest/" />
-          <div className="grid grid-4">
-            {lat.slice(6, 10).map((s) => (
-              <StoryCard key={s.id} story={s} now={now} size="sm" sizes="(min-width: 900px) 300px, 90vw" />
-            ))}
-          </div>
-        </section>
-      )}
+      <KeepReading title="Keep reading" tabs={reading} now={now} />
     </>
   )
 }

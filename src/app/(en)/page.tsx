@@ -1,3 +1,4 @@
+import { PreferredSource } from '@/components/client/PreferredSource'
 import Link from '@/components/Link'
 import type { Metadata } from 'next'
 import { duoColumns, homeSections, regionalColumns, trioColumns, type HomeSection } from '@/config/sections'
@@ -144,6 +145,7 @@ function AboutBlock({ bySlug }: { bySlug: Map<string, { path: string }> }) {
             <li><Link className="chip" href="/topics/">All topics</Link></li>
             <li><Link className="chip" href={`/${site.pages.about}/`}>About us</Link></li>
           </ul>
+          <div style={{ marginTop: 22 }}><PreferredSource compact /></div>
         </div>
       </div>
     </section>

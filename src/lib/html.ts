@@ -62,6 +62,8 @@ export function rewriteOrigins(text: string): string {
     // (uploads stay on the WordPress host: served directly by its CDN = faster images)
     const re = new RegExp(`(https?:)?(\\\\?/\\\\?/)${escapeRe(host)}(?![\\w.-])(?!\\\\?/wp-(content|includes)/)`, 'g')
     out = out.replace(re, (_m, proto: string | undefined, slashes: string) => `${proto ? site.protocol : ''}${slashes}${site.host}`)
+    // e-mail addresses: the site copy turned info@azaditimes.com into info@cms.azaditimes.com in the database
+    if (host !== site.host) out = out.replace(new RegExp(`([\\w.+-])@${escapeRe(host)}(?![\\w.-])`, 'gi'), `$1@${site.host.replace(/^www\./, '')}`)
   }
   return out
 }

@@ -130,3 +130,17 @@ export const trioColumns = [
   { slug: 'health', title: 'Health' },
   { slug: 'sports', title: 'Sport' },
 ]
+
+/**
+ * "Keep reading" tabs under every article (English). Tabs with fewer than 4 stories are hidden,
+ * and a tab is skipped when the article itself belongs to it.
+ * kind 'latest' = newest stories, 'section' = the article's own section, otherwise the listed category slugs.
+ * To feature another category, add e.g. { id: 'travel', label: 'Travel', slugs: ['travel-tourism'] }.
+ */
+export const keepReadingTabs: { id: string; label?: string; kind?: 'latest' | 'section'; slugs?: string[] }[] = [
+  { id: 'latest', label: 'Latest', kind: 'latest' },
+  { id: 'section', kind: 'section' },
+  { id: 'articles', label: 'Articles & Guides', slugs: ['articles'] },
+  { id: 'picks', label: "Editor's Picks", slugs: ['featured'] },
+  { id: 'opinion', label: 'Opinion', slugs: ['opinion', 'editorial', 'analysis'] },
+]
