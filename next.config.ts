@@ -45,6 +45,8 @@ const nextConfig: NextConfig = {
         // Old image URLs (in articles, Google Images, backlinks) keep working.
         { source: '/wp-content/:path*', destination: `${WP_URL}/wp-content/:path*` },
         { source: '/wp-includes/:path*', destination: `${WP_URL}/wp-includes/:path*` },
+        { source: '/urdu/wp-content/:path*', destination: `${WP_URL}/urdu/wp-content/:path*` },
+        { source: '/urdu/wp-includes/:path*', destination: `${WP_URL}/urdu/wp-includes/:path*` },
       ],
       afterFiles: [],
       fallback: [],
@@ -53,6 +55,9 @@ const nextConfig: NextConfig = {
 
   async redirects() {
     return [
+      { source: '/urdu/wp-admin', destination: `${WP_URL}/urdu/wp-admin/`, permanent: false },
+      { source: '/urdu/wp-admin/:path*', destination: `${WP_URL}/urdu/wp-admin/:path*`, permanent: false },
+      { source: '/urdu/wp-login.php', destination: `${WP_URL}/urdu/wp-login.php`, permanent: false },
       { source: '/wp-admin', destination: `${WP_URL}/wp-admin/`, permanent: false },
       { source: '/wp-admin/:path*', destination: `${WP_URL}/wp-admin/:path*`, permanent: false },
       { source: '/wp-login.php', destination: `${WP_URL}/wp-login.php`, permanent: false },

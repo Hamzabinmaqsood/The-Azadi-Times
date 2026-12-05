@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Azadi Times Headless Bridge
  * Description: Connects WordPress to the new Next.js front end — instant cache refresh on publish, public author data, newsletter, reader accounts, comments, and redirecting the old theme to the new site.
- * Version:     1.1.0
+ * Version:     1.2.0
  * Author:      The Azadi Times
  * Requires PHP: 7.4
  *
@@ -39,6 +39,16 @@ final class Azadi_Headless {
 
 		// Send visitors of the old theme to the new front end (after go-live)
 		add_action( 'template_redirect', array( __CLASS__, 'redirect_frontend' ), 0 );
+
+		// Honour ?_fields= even when another plugin (e.g. AIOSEO) adds heavy fields after core filtered them
+		add_filter( 'rest_post_dispatch', array( __CLASS__, 'refilter_fields' ), PHP_INT_MAX, 3 );
+	}
+
+	public static function refilter_fields( $response, $server, $request ) {
+		if ( function_exists( 'rest_filter_response_fields' ) && $request instanceof WP_REST_Request && $request->get_param( '_fields' ) ) {
+			return rest_filter_response_fields( $response, $server, $request );
+		}
+		return $response;
 	}
 
 	/* ------------------------------------------------------------ settings */
@@ -366,6 +376,7 @@ final class Azadi_Headless {
 			return;
 		}
 		$payload['secret'] = $secret;
+		$payload['site']   = home_url(); // lets one front end serve several installs (e.g. /urdu)
 		wp_remote_post(
 			$front . '/api/revalidate/',
 			array(

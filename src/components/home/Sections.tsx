@@ -2,6 +2,7 @@ import Link from '@/components/Link'
 import type { HomeSection } from '@/config/sections'
 import type { Category, Story, Tag } from '@/lib/types'
 import { initials, railTime } from '@/lib/format'
+import { href, t } from '@/lib/i18n'
 import { Meta, SectionHead, StoryCard, StoryImage, pillarClass } from '../Story'
 
 type Props = { stories: Story[]; now: number }
@@ -12,7 +13,7 @@ const subsOf = (sec: HomeSection, bySlug: Map<string, Category>) =>
 export function LeadPackage({ lead, leadSubs, secondary, latest, now }: { lead: Story; leadSubs: Story[]; secondary: Story[]; latest: Story[]; now: number }) {
   return (
     <section className="container lead" aria-labelledby="top-stories">
-      <h2 id="top-stories" className="sr-only">Top stories</h2>
+      <h2 id="top-stories" className="sr-only">{t('Top stories')}</h2>
       <div className="lead__grid">
         <div className="lead__main">
           <div className="lead__hero">
@@ -29,7 +30,7 @@ export function LeadPackage({ lead, leadSubs, secondary, latest, now }: { lead: 
           </div>
         </div>
         <aside className="rail" aria-labelledby="latest-title">
-          <h2 id="latest-title" className="rail__title"><span className="live-dot" aria-hidden="true" />Latest</h2>
+          <h2 id="latest-title" className="rail__title"><span className="live-dot" aria-hidden="true" />{t('Latest')}</h2>
           <ol className="rail__list">
             {latest.map((s) => (
               <li key={s.id}>
@@ -38,7 +39,7 @@ export function LeadPackage({ lead, leadSubs, secondary, latest, now }: { lead: 
               </li>
             ))}
           </ol>
-          <Link href="/latest/" className="rail__more">All latest news →</Link>
+          <Link href={href('/latest/')} className="rail__more">{t('All latest news →')}</Link>
         </aside>
       </div>
     </section>
@@ -50,7 +51,7 @@ export function PicksStrip({ stories, now }: Props) {
   return (
     <section className="container section" aria-labelledby="picks">
       <div className="section-head pl-features">
-        <h2 id="picks" className="section-head__title">Must Read</h2>
+        <h2 id="picks" className="section-head__title">{t('Must Read')}</h2>
       </div>
       <div className="grid grid-4">
         {stories.map((s) => (
@@ -140,7 +141,7 @@ export function HomeBlock({ sec, stories, now, bySlug }: { sec: HomeSection; sto
       return (
         <section className={`container section pl-${pillar}`}>
           {head}
-          <div className="scroller" tabIndex={0} aria-label={`${sec.title} — swipe for more`}>
+          <div className="scroller" tabIndex={0} aria-label={`${sec.title} — ${t('swipe for more')}`}>
             {stories.map((s) => (
               <StoryCard key={s.id} story={s} now={now} size="sm" ratio="tall" sizes="300px" />
             ))}
@@ -186,7 +187,7 @@ export function HomeBlock({ sec, stories, now, bySlug }: { sec: HomeSection; sto
         <div className="band band--dark">
           <section className="container section">
             {head}
-            <div className="scroller" tabIndex={0} aria-label="Multimedia — swipe for more">
+            <div className="scroller" tabIndex={0} aria-label={`${sec.title} — ${t('swipe for more')}`}>
               {stories.map((s) => (
                 <Link key={s.id} href={s.path} className={`tile ${pillarClass(s)}`}>
                   <StoryImage image={s.image} sizes="300px" video />
@@ -215,7 +216,7 @@ export function Columns({ title, cols, now, compact = false }: { title?: string;
           <div key={c.title} className={`pl-${c.cat?.pillar ?? 'news'}`}>
             <h3 className="col-title">
               {c.cat ? <Link href={c.cat.path}>{c.title}</Link> : c.title}
-              {c.cat && <Link href={c.cat.path} style={{ fontSize: '0.75rem' }}>More →</Link>}
+              {c.cat && <Link href={c.cat.path} style={{ fontSize: '0.75rem' }}>{t('More →')}</Link>}
             </h3>
             <div className="stack stack-divided">
               {c.stories.map((s, i) =>
@@ -234,11 +235,11 @@ export function Columns({ title, cols, now, compact = false }: { title?: string;
 }
 
 /* ---------------------------------------------------------------- topics & explore (internal linking) */
-export function TopicsBlock({ tags, cats }: { tags: Tag[]; cats: { cat: Category; kids: Category[] }[] }) {
+export function TopicsBlock({ tags, cats, title = 'Explore The Azadi Times', href: more }: { tags: Tag[]; cats: { cat: Category; kids: Category[] }[]; title?: string; href?: string | null }) {
   return (
     <section className="container section" aria-labelledby="explore">
-      <SectionHead title="Explore The Azadi Times" href="/topics/" more="All topics" />
-      <h3 id="explore" className="sr-only">Popular topics</h3>
+      <SectionHead title={title} href={more === undefined ? '/topics/' : more ?? undefined} more="All topics" />
+      <h3 id="explore" className="sr-only">{t('Popular topics')}</h3>
       <ul className="chips" style={{ marginBottom: 32 }}>
         {tags.map((t) => (
           <li key={t.id}>

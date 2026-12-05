@@ -6,6 +6,7 @@ import { breadcrumbLd, itemListLd } from '@/lib/seo'
 import { Crumbs, JsonLd, NewsletterCTA, Pagination } from './Blocks'
 import { StoryCard } from './Story'
 import { AdSlot } from './client/Widgets'
+import { t } from '@/lib/i18n'
 
 export function parsePaging(segs: string[]): { base: string[]; page: number } {
   const n = segs.length
@@ -53,7 +54,7 @@ export function ListingView({
           {eyebrow && <div className="page-head__eyebrow" style={{ marginTop: 14 }}>{eyebrow}</div>}
           <h1 style={{ marginTop: eyebrow ? 0 : 14 }}>
             {title}
-            {page > 1 && <span style={{ color: 'var(--muted)', fontWeight: 500 }}> — page {page}</span>}
+            {page > 1 && <span style={{ color: 'var(--muted)', fontWeight: 500 }}> — {t('page')} {page}</span>}
           </h1>
           {description && firstPage && <p className="page-head__desc">{description}</p>}
           {headExtra}
@@ -71,7 +72,7 @@ export function ListingView({
 
       <div className="container listing">
         <div>
-          {!first && <p className="meta">No stories here yet.</p>}
+          {!first && <p className="meta">{t('No stories here yet.')}</p>}
           {first && firstPage && (
             <div className="feature" style={{ marginBottom: 36 }}>
               <StoryCard story={first} now={now} size="xl" as="h2" excerpt author ratio="wide" preload quality={75} sizes="(min-width: 1000px) 560px, 100vw" />
@@ -94,7 +95,7 @@ export function ListingView({
           <NewsletterCTA source="listing" compact />
           {topTags.length > 0 && (
             <div>
-              <h2 className="rail__title" style={{ marginBottom: 14 }}>Trending topics</h2>
+              <h2 className="rail__title" style={{ marginBottom: 14 }}>{t('Trending topics')}</h2>
               <ul className="chips">
                 {topTags.map((t) => (
                   <li key={t.id}><Link href={t.path} className="chip">{t.name}</Link></li>

@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation'
 import { ChevronLeft, ChevronRight, CloseIcon, MenuIcon, MoonIcon, SunIcon, UserIcon } from '../Icons'
 
 /** Sticky section bar: shows a mini logo once stuck, arrow buttons on desktop, highlights the current section. */
-export function SecNav({ children, mini }: { children: ReactNode; mini: ReactNode }) {
+export function SecNav({ children, mini, labels = { nav: 'Sections', prev: 'Scroll sections back', next: 'Scroll sections forward' } }: { children: ReactNode; mini: ReactNode; labels?: { nav: string; prev: string; next: string } }) {
   const navRef = useRef<HTMLElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const [stuck, setStuck] = useState(false)
@@ -35,32 +35,40 @@ export function SecNav({ children, mini }: { children: ReactNode; mini: ReactNod
     list.querySelectorAll('a').forEach((a) => {
       a.removeAttribute('aria-current')
       const href = a.getAttribute('href') || ''
-      if (href !== '/' && path.startsWith(href) && href.length > bestLen) {
+      if (href !== '/' && href !== '/urdu/' && path.startsWith(href) && href.length > bestLen) {
         best = a
         bestLen = href.length
       }
     })
     const el = best as HTMLAnchorElement | null
     el?.setAttribute('aria-current', 'page')
-    if (el) list.scrollTo({ left: el.offsetLeft - 24, behavior: 'instant' as ScrollBehavior })
+    if (el) {
+      // works for both directions: move by the physical distance between the link and the list's start edge
+      const rtl = getComputedStyle(list).direction === 'rtl'
+      const a = el.getBoundingClientRect()
+      const l = list.getBoundingClientRect()
+      list.scrollLeft += rtl ? a.right - l.right + 24 : a.left - l.left - 24
+    }
   }, [path])
 
   const scroll = (dir: 1 | -1) => {
     const list = listRef.current?.querySelector('ul')
-    list?.scrollBy({ left: dir * list.clientWidth * 0.7, behavior: 'smooth' })
+    if (!list) return
+    const rtl = getComputedStyle(list).direction === 'rtl'
+    list.scrollBy({ left: (rtl ? -dir : dir) * list.clientWidth * 0.7, behavior: 'smooth' })
   }
 
   return (
-    <nav ref={navRef} className={`secnav${stuck ? ' is-stuck' : ''}`} aria-label="Sections">
+    <nav ref={navRef} className={`secnav${stuck ? ' is-stuck' : ''}`} aria-label={labels.nav}>
       <div className="container secnav__inner">
         <span className="secnav__mini">{mini}</span>
-        <button type="button" className="icon-btn secnav__arrow" onClick={() => scroll(-1)} aria-label="Scroll sections left">
+        <button type="button" className="icon-btn secnav__arrow" onClick={() => scroll(-1)} aria-label={labels.prev}>
           <ChevronLeft size={18} />
         </button>
         <div ref={listRef} className="secnav__scroll">
           {children}
         </div>
-        <button type="button" className="icon-btn secnav__arrow" onClick={() => scroll(1)} aria-label="Scroll sections right">
+        <button type="button" className="icon-btn secnav__arrow" onClick={() => scroll(1)} aria-label={labels.next}>
           <ChevronRight size={18} />
         </button>
       </div>
@@ -69,7 +77,7 @@ export function SecNav({ children, mini }: { children: ReactNode; mini: ReactNod
 }
 
 /** Full-screen section menu (content is rendered on the server and passed in). */
-export function MenuDrawer({ children, label = 'Menu' }: { children: ReactNode; label?: string }) {
+export function MenuDrawer({ children, label = 'Menu', title = 'Sections', close = 'Close menu' }: { children: ReactNode; label?: string; title?: string; close?: string }) {
   const [open, setOpen] = useState(false)
   const path = usePathname()
   useEffect(() => setOpen(false), [path])
@@ -88,12 +96,12 @@ export function MenuDrawer({ children, label = 'Menu' }: { children: ReactNode; 
       <button type="button" className="icon-btn" aria-label={label} aria-expanded={open} aria-controls="site-menu" onClick={() => setOpen(true)}>
         <MenuIcon />
       </button>
-      <div className="drawer" id="site-menu" hidden={!open} role="dialog" aria-modal="true" aria-label="Site menu">
-        <button type="button" className="drawer__scrim" aria-label="Close menu" onClick={() => setOpen(false)} tabIndex={-1} />
+      <div className="drawer" id="site-menu" hidden={!open} role="dialog" aria-modal="true" aria-label={label}>
+        <button type="button" className="drawer__scrim" aria-label={close} onClick={() => setOpen(false)} tabIndex={-1} />
         <div className="drawer__panel">
           <div className="drawer__head">
-            <strong>Sections</strong>
-            <button type="button" className="icon-btn" aria-label="Close menu" onClick={() => setOpen(false)} autoFocus>
+            <strong>{title}</strong>
+            <button type="button" className="icon-btn" aria-label={close} onClick={() => setOpen(false)} autoFocus>
               <CloseIcon />
             </button>
           </div>

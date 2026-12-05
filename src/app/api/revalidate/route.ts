@@ -7,7 +7,7 @@ import { timingSafeEqual } from 'node:crypto'
  * POST { secret, type: 'post'|'page'|'term'|'comment'|'all', id?, path?, slug? }
  */
 export async function POST(req: NextRequest) {
-  const body = (await req.json().catch(() => ({}))) as { secret?: string; type?: string; id?: number; path?: string; slug?: string }
+  const body = (await req.json().catch(() => ({}))) as { secret?: string; type?: string; id?: number; path?: string; slug?: string; site?: string }
   const expected = process.env.REVALIDATE_SECRET || ''
   const given = body.secret || req.headers.get('x-revalidate-secret') || ''
   if (!expected || given.length !== expected.length || !timingSafeEqual(Buffer.from(given), Buffer.from(expected))) {
@@ -17,6 +17,26 @@ export async function POST(req: NextRequest) {
   const tag = (t: string, immediate = false) => {
     revalidateTag(t, immediate ? { expire: 0 } : 'max')
     done.push(t)
+  }
+  // The Urdu WordPress (cms…/urdu) sends its own pings: purge only the Urdu edition
+  const urdu = (body.site ?? '').replace(/\/$/, '').endsWith('/urdu') || !!body.path?.startsWith('/urdu/')
+  if (urdu) {
+    switch (body.type) {
+      case 'post':
+      case 'page':
+        tag('ur:lists')
+        if (body.id) tag(`ur:post:${body.id}`, true)
+        break
+      case 'term':
+        tag('ur:terms', true)
+        tag('ur:lists')
+        break
+      case 'comment':
+        break
+      default:
+        tag('ur', true)
+    }
+    return NextResponse.json({ ok: true, edition: 'ur', revalidated: done, at: new Date().toISOString() })
   }
   switch (body.type) {
     case 'post':

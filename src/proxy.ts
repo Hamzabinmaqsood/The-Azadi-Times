@@ -19,6 +19,17 @@ function toWp(req: NextRequest, wpPath: string) {
   return NextResponse.rewrite(url, { request: { headers } })
 }
 
+/** Urdu edition: pages the new front end renders. Everything else under /urdu is served from the Urdu WordPress. */
+const UR_NEW = /^\/urdu\/(?:\d+\/?|(?:category|tag)\/.+|latest\/.*|latest|search\/?|page\/\d+\/?)?$/
+function toUrduWp(req: NextRequest) {
+  const url = req.nextUrl.clone()
+  url.pathname = '/api/urdu-wp/'
+  url.search = ''
+  const headers = new Headers(req.headers)
+  headers.set('x-wp-path', req.nextUrl.pathname + req.nextUrl.search)
+  return NextResponse.rewrite(url, { request: { headers } })
+}
+
 const SITE = (() => {
   try {
     return new URL(process.env.SITE_URL || 'https://azaditimes.com')
@@ -35,6 +46,15 @@ export function proxy(req: NextRequest) {
   const host = (req.headers.get('x-forwarded-host') || req.headers.get('host') || '').split(':')[0].toLowerCase()
   if (LIVE && host && host !== SITE.hostname && (host === `www.${SITE.hostname}` || host.endsWith('.hostingersite.com'))) {
     return NextResponse.redirect(new URL(pathname + req.nextUrl.search, SITE.origin), 301)
+  }
+
+  if (pathname === '/urdu' || pathname.startsWith('/urdu/')) {
+    if (pathname === '/urdu') return NextResponse.redirect(new URL('/urdu/', req.url), 301)
+    const s = searchParams.get('s')
+    if (pathname === '/urdu/' && s !== null) return NextResponse.redirect(new URL(`/urdu/search/?q=${encodeURIComponent(s)}`, req.url), 301)
+    // ?p=123, ?amp, previews, feeds, AIOSEO sitemaps, Elementor pages… → WordPress
+    if (!UR_NEW.test(pathname) || FEED.test(pathname) || searchParams.has('p') || searchParams.has('page_id') || searchParams.has('preview') || searchParams.has('amp')) return toUrduWp(req)
+    return NextResponse.next()
   }
 
   if (SITEMAP.test(pathname)) return toWp(req, pathname === '/sitemap.xml' ? '/sitemap_index.xml' : pathname)

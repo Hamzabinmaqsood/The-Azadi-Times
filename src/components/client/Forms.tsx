@@ -11,7 +11,13 @@ async function post(url: string, body: unknown) {
   return { ok: res.ok, data: data as { message?: string; ok?: boolean } }
 }
 
-export function NewsletterForm({ source = 'site', dark = false, buttonLabel = 'Sign up free' }: { source?: string; dark?: boolean; buttonLabel?: string }) {
+const NL = {
+  en: { email: 'Email address', ph: 'Your email address', btn: 'Sign up free', busy: 'Signing up…', ok: 'Almost done — check your inbox to confirm.', err: 'Something went wrong. Please try again.' },
+  ur: { email: 'ای میل', ph: 'آپ کا ای میل ایڈریس', btn: 'مفت سائن اپ', busy: 'سائن اپ ہو رہا ہے…', ok: 'تقریباً مکمل — تصدیق کے لیے اپنا ان باکس دیکھیں۔', err: 'کچھ غلط ہو گیا، دوبارہ کوشش کریں۔' },
+}
+
+export function NewsletterForm({ source = 'site', dark = false, buttonLabel, lang = 'en' }: { source?: string; dark?: boolean; buttonLabel?: string; lang?: 'en' | 'ur' }) {
+  const L = NL[lang]
   const [s, setS] = useState<Status>({ kind: 'idle' })
   const id = `nl-${source}`
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -19,17 +25,17 @@ export function NewsletterForm({ source = 'site', dark = false, buttonLabel = 'S
     const f = new FormData(e.currentTarget)
     setS({ kind: 'busy' })
     const r = await post('/api/newsletter/', { email: f.get('email'), website: f.get('website'), source })
-    setS(r.ok ? { kind: 'ok', msg: r.data.message || 'Almost done — check your inbox to confirm.' } : { kind: 'err', msg: r.data.message || 'Something went wrong. Please try again.' })
+    setS(r.ok ? { kind: 'ok', msg: lang === 'ur' ? L.ok : r.data.message || L.ok } : { kind: 'err', msg: lang === 'ur' ? L.err : r.data.message || L.err })
   }
   if (s.kind === 'ok') return <p className="form-msg form-msg--ok" role="status">{s.msg}</p>
   return (
     <form onSubmit={onSubmit} noValidate={false}>
       <div className="signup-row">
-        <label htmlFor={id} className="sr-only">Email address</label>
-        <input id={id} name="email" type="email" required autoComplete="email" placeholder="Your email address" className="input" />
+        <label htmlFor={id} className="sr-only">{L.email}</label>
+        <input id={id} name="email" type="email" required autoComplete="email" placeholder={L.ph} className="input" dir="auto" />
         <input name="website" tabIndex={-1} autoComplete="off" className="hp" aria-hidden="true" />
         <button className={`btn ${dark ? 'btn-light' : 'btn-red'}`} disabled={s.kind === 'busy'}>
-          {s.kind === 'busy' ? 'Signing up…' : buttonLabel}
+          {s.kind === 'busy' ? L.busy : buttonLabel ?? L.btn}
         </button>
       </div>
       {s.kind === 'err' && <p className="form-msg form-msg--err" role="alert" style={{ marginTop: 10 }}>{s.msg}</p>}

@@ -1,7 +1,9 @@
 /**
  * The Urdu edition (a separate WordPress install at cms.azaditimes.com/urdu) shown at azaditimes.com/urdu.
- * Every request is passed through to WordPress; links, canonicals, sitemaps and redirects are rewritten
- * to azaditimes.com so the Urdu pages keep their old addresses (and Google rankings).
+ * News pages (home, articles, categories, tags, search) are rendered by the new front end (app/(ur)/urdu).
+ * Everything else under /urdu — Elementor pages and tools (typing test, horoscopes), feeds, AIOSEO sitemaps,
+ * author archives, wp-json — is passed through to WordPress here (src/proxy.ts sends it), with links,
+ * canonicals and redirects rewritten to azaditimes.com so every old address keeps working.
  */
 import { type NextRequest } from 'next/server'
 import { WP_URL } from '@/config/site'
@@ -15,8 +17,10 @@ const PASS_REQ = ['accept', 'accept-language', 'content-type', 'user-agent', 'co
 const PASS_RES = ['content-type', 'cache-control', 'etag', 'last-modified', 'expires', 'content-disposition', 'link', 'x-robots-tag', 'accept-ranges', 'content-range']
 
 async function forward(req: NextRequest): Promise<Response> {
-  const url = new URL(req.url)
-  const target = `${WP_URL}${url.pathname}${url.search}`
+  // the original address (/urdu/…) arrives in x-wp-path from src/proxy.ts
+  const wpPath = req.headers.get('x-wp-path') || '/urdu/'
+  if (!wpPath.startsWith('/urdu')) return new Response('Not found', { status: 404 })
+  const target = `${WP_URL}${wpPath}`
   const headers = new Headers()
   for (const h of PASS_REQ) {
     const v = req.headers.get(h)

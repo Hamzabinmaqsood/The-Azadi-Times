@@ -33,6 +33,7 @@ export function SiteHeader({ idx, trending }: { idx: CategoryIndex | null; trend
             <Link href={`/${site.pages.newsletter}/`} className="topbar__hide-sm">Newsletters</Link>
             <Link href={`/${site.pages.submitStory}/`} className="topbar__hide-sm">Submit a story</Link>
             <Link href={`/${site.pages.newsletter}/`} className="topbar__sub">Subscribe</Link>
+            <a href="/urdu/" lang="ur" dir="rtl" className="topbar__lang">اردو</a>
             <AccountLink />
           </div>
         </div>
@@ -53,6 +54,7 @@ export function SiteHeader({ idx, trending }: { idx: CategoryIndex | null; trend
                   <li><Link href="/latest/">Latest</Link></li>
                   <li><Link href={`/${site.pages.live}/`}>Live</Link></li>
                   <li><Link href="/topics/">All topics</Link></li>
+                  <li><a href="/urdu/" lang="ur">اردو ایڈیشن</a></li>
                 </ul>
               </div>
               {groups.map(({ cat, kids }) => (

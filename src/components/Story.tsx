@@ -3,6 +3,7 @@ import { preload as preloadResource } from 'react-dom'
 import Link from '@/components/Link'
 import type { Story, StoryImage as Img } from '@/lib/types'
 import { smartDate } from '@/lib/format'
+import { href as edHref, isUrdu, t } from '@/lib/i18n'
 import { ImageIcon, PlayIcon } from './Icons'
 
 export const pillarClass = (s?: Pick<Story, 'category'>) => `pl-${s?.category?.pillar ?? 'news'}`
@@ -13,8 +14,9 @@ export const pillarClass = (s?: Pick<Story, 'category'>) => `pl-${s?.category?.p
  */
 export function Wordmark({ size = 'lg', onDark = false }: { size?: 'lg' | 'sm' | 'md'; onDark?: boolean }) {
   return (
-    <Link href="/" className={`logo logo--${size}${onDark ? ' logo--on-dark' : ''}`} aria-label="The Azadi Times — home">
+    <Link href={edHref('/')} className={`logo logo--${size}${onDark ? ' logo--on-dark' : ''}`} aria-label={isUrdu() ? 'دی آزادی ٹائمز اردو — سرورق' : 'The Azadi Times — home'}>
       <span className="logo__img" role="img" aria-label="The Azadi Times" />
+      {isUrdu() && <span className="logo__ed" lang="ur">اردو</span>}
     </Link>
   )
 }
@@ -80,7 +82,7 @@ export function Meta({ story, now, showAuthor = false, showTime = true }: { stor
     <p className="meta">
       {showAuthor && <span>{story.author.name}</span>}
       {showTime && <time dateTime={story.date}>{smartDate(story.date, now)}</time>}
-      {story.readingTime ? <span>{story.readingTime} min read</span> : null}
+      {story.readingTime ? <span>{story.readingTime} {t('min read')}</span> : null}
     </p>
   )
 }
@@ -160,7 +162,7 @@ export function SectionHead({
   href,
   subs,
   dek,
-  more = 'More',
+  more,
   as: H = 'h2',
   pillar,
 }: {
@@ -172,6 +174,7 @@ export function SectionHead({
   as?: 'h1' | 'h2'
   pillar?: string
 }) {
+  more ??= t('More')
   return (
     <div className={`section-head${pillar ? ` pl-${pillar}` : ''}`}>
       <H className="section-head__title">{href ? <Link href={href}>{title}</Link> : title}</H>
@@ -186,7 +189,7 @@ export function SectionHead({
       )}
       {href && more !== false && (
         <Link href={href} className="section-head__more" aria-label={`${more} ${title}`}>
-          {more} <span aria-hidden="true">→</span>
+          {more} <span aria-hidden="true">{isUrdu() ? '←' : '→'}</span>
         </Link>
       )}
       {dek && <p className="section-head__dek">{dek}</p>}

@@ -49,6 +49,24 @@ Readers ──► azaditimes.com  (this Next.js app on Hostinger Node.js)
 5. Google Search Console: submit `https://azaditimes.com/sitemap_index.xml` and `/sitemap-news.xml`; watch *Pages → Not found* for a week.
 6. Spot-check old links from Google results — each should open directly or with a single 301.
 
+## Urdu edition (azaditimes.com/urdu)
+
+The Urdu WordPress is a separate install at `cms.azaditimes.com/urdu`. The new front end renders it right-to-left
+(Nastaliq headlines, Naskh text) at the **same addresses** as before:
+
+| Address | Served by |
+|---|---|
+| `/urdu/`, `/urdu/4848/`, `/urdu/category/…/`, `/urdu/tag/…/`, `/urdu/latest/`, `/urdu/search/` | new front end (`src/app/(ur)/urdu`) |
+| Elementor pages and tools (`/urdu/urdu-typing-test/`, `/urdu/horoscope/…`), author archives, `/urdu/feed/`, `/urdu/sitemap.xml` | passed through to the Urdu WordPress (`/api/urdu-wp`), links rewritten to azaditimes.com |
+| `/urdu/wp-admin/`, `/urdu/wp-login.php` | redirect to `cms.azaditimes.com/urdu/…` |
+
+Sections, colours and the home page are built from the Urdu categories automatically (biggest first).
+SEO titles, descriptions and schema come from All in One SEO.
+
+**One-time:** install `azadi-headless.zip` (v1.2) on the Urdu WordPress too (`cms.azaditimes.com/urdu/wp-admin` → Plugins → Upload).
+In Settings → Azadi Headless set Front-end URL `https://azaditimes.com`, paste the same **Revalidate secret** as the English site's
+`REVALIDATE_SECRET`, and tick *Send old-theme visitors to the new site*. New Urdu posts then appear instantly.
+
 ## Editing the site
 
 - Brand colours, fonts, spacing: `src/app/globals.css` (top of file).

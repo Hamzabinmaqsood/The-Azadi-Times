@@ -3,6 +3,7 @@ import { site } from '@/config/site'
 import { ldJson } from '@/lib/seo'
 import { CheckIcon } from './Icons'
 import { NewsletterForm } from './client/Forms'
+import { isUrdu, t } from '@/lib/i18n'
 
 export function JsonLd({ data }: { data: object | object[] }) {
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(data) }} />
@@ -17,20 +18,20 @@ export function NewsletterCTA({ source, compact = false }: { source: string; com
   return (
     <div className="cta cta--red">
       <div>
-        <h2 className="cta__title">The Daily Briefing</h2>
-        <p className="cta__text">The most important stories from Kashmir and beyond, in your inbox every morning. Free, in five minutes.</p>
+        <h2 className="cta__title">{t('The Daily Briefing')}</h2>
+        <p className="cta__text">{t('newsletter.text')}</p>
         {!compact && (
           <ul className="cta__perks">
-            <li><CheckIcon /> Top Kashmir, GB &amp; world headlines</li>
-            <li><CheckIcon /> Breaking-news alerts when it matters</li>
-            <li><CheckIcon /> No spam — unsubscribe with one click</li>
+            <li><CheckIcon /> {t('newsletter.p1')}</li>
+            <li><CheckIcon /> {t('newsletter.p2')}</li>
+            <li><CheckIcon /> {t('newsletter.p3')}</li>
           </ul>
         )}
       </div>
       <div>
-        <NewsletterForm source={source} />
+        <NewsletterForm source={isUrdu() ? `ur-${source}` : source} lang={isUrdu() ? 'ur' : 'en'} />
         <p className="signup-note">
-          By signing up you agree to our <Link href={`/${site.pages.privacy}/`}>privacy policy</Link>.
+          {t('By signing up you agree to our')} <Link href={`/${site.pages.privacy}/`}>{t('privacy policy')}</Link>{isUrdu() ? '' : '.'}
         </p>
       </div>
     </div>
@@ -58,22 +59,22 @@ export function Pagination({ base, page, totalPages }: { base: string; page: num
   const nums = new Set([1, page - 1, page, page + 1, totalPages].filter((n) => n >= 1 && n <= totalPages))
   const list = [...nums].sort((a, b) => a - b)
   return (
-    <nav className="pagination" aria-label="Pagination">
-      {page > 1 && <Link href={href(page - 1)} rel="prev">← Newer</Link>}
+    <nav className="pagination" aria-label={t('Pagination')}>
+      {page > 1 && <Link href={href(page - 1)} rel="prev">{t('← Newer')}</Link>}
       {list.map((n, i) => (
         <span key={n} style={{ display: 'contents' }}>
           {i > 0 && n - list[i - 1] > 1 && <span aria-hidden="true">…</span>}
           {n === page ? <span aria-current="page">{n}</span> : <Link href={href(n)}>{n}</Link>}
         </span>
       ))}
-      {page < totalPages && <Link href={href(page + 1)} rel="next">Older →</Link>}
+      {page < totalPages && <Link href={href(page + 1)} rel="next">{t('Older →')}</Link>}
     </nav>
   )
 }
 
 export function Crumbs({ items }: { items: { name: string; path: string }[] }) {
   return (
-    <nav aria-label="Breadcrumb">
+    <nav aria-label={t('Breadcrumb')}>
       <ol className="crumbs">
         {items.map((it, i) => (
           <li key={it.path}>{i === items.length - 1 ? <span aria-current="page">{it.name}</span> : <Link href={it.path}>{it.name}</Link>}</li>
