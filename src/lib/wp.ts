@@ -141,7 +141,7 @@ interface RawPost {
   author: number; featured_media: number; categories?: number[]; tags?: number[]; sticky?: boolean
   comment_status?: string
   jetpack_featured_media_url?: string
-  azadi?: { author?: { id: number; name: string; slug: string; avatar?: string; bio?: string }; primary_category?: number; reading_time?: number }
+  azadi?: { author?: { id: number; name: string; slug: string; avatar?: string; bio?: string }; primary_category?: number; reading_time?: number; premium?: boolean }
   _embedded?: { 'wp:featuredmedia'?: RawMedia[]; author?: RawAuthor[]; 'wp:term'?: RawTerm[][] }
 }
 
@@ -203,6 +203,7 @@ function toStory(raw: RawPost, idx: CategoryIndex, withContent = false): Story {
     readingTime: raw.azadi?.reading_time || (html ? readingMinutes(html) : undefined),
     contentHtml: html,
     commentStatus: raw.comment_status,
+    premium: !!raw.azadi?.premium,
   }
 }
 
@@ -394,3 +395,39 @@ export async function safe<T>(p: Promise<T>, fallback: T): Promise<T> {
     return fallback
   }
 }
+
+/* ------------------------------------------------------------------ membership */
+
+export interface MembershipSettings {
+  enabled: boolean
+  price_monthly: string
+  price_yearly: string
+  price_monthly_intl: string
+  price_yearly_intl: string
+  checkout_monthly_url: string
+  checkout_yearly_url: string
+  payment_instructions: string
+  whatsapp: string
+  free_premium_reads: number
+}
+export const MEMBERSHIP_DEFAULTS: MembershipSettings = {
+  enabled: true,
+  price_monthly: 'Rs 299',
+  price_yearly: 'Rs 2,499',
+  price_monthly_intl: '$2.99',
+  price_yearly_intl: '$24.99',
+  checkout_monthly_url: '',
+  checkout_yearly_url: '',
+  payment_instructions: '',
+  whatsapp: '',
+  free_premium_reads: 3,
+}
+/** Prices & payment details, edited in WordPress → Settings → Azadi Membership. */
+export const getMembership = cache(async (): Promise<MembershipSettings> => {
+  try {
+    const r = await wp<Partial<MembershipSettings>>('/azadi/v1/membership', {}, { revalidate: 600, tags: ['wp:membership'] })
+    return { ...MEMBERSHIP_DEFAULTS, ...r.data }
+  } catch {
+    return MEMBERSHIP_DEFAULTS
+  }
+})

@@ -67,12 +67,14 @@ export function StoryImage({
 export function Kicker({ story, label }: { story: Story; label?: string }) {
   const c = story.category
   if (!c && !label) return null
+  const star = story.premium ? <span className="premium-star" title="Azadi Premium" aria-label="Premium">★</span> : null
   return c ? (
     <Link href={c.path} className="kicker">
+      {star}
       {label ?? c.short}
     </Link>
   ) : (
-    <span className="kicker">{label}</span>
+    <span className="kicker">{star}{label}</span>
   )
 }
 

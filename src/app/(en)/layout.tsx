@@ -6,6 +6,7 @@ import { getCategoryIndex, getTopTags, safe } from '@/lib/wp'
 import { SiteHeader } from '@/components/Header'
 import { SiteFooter } from '@/components/Footer'
 import { AutoAds } from '@/components/client/Widgets'
+import { SignupNudge } from '@/components/client/Members'
 import '../globals.css'
 import { dmSans, playfair, playfairItalic, sourceSerif } from '../fonts'
 
@@ -36,7 +37,7 @@ export const viewport: Viewport = {
 }
 
 // Follows the phone/computer setting until the reader picks light or dark (saved per browser)
-const themeScript = `try{var t=localStorage.getItem('theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.dataset.theme='dark'}catch(e){}`
+const themeScript = `try{var t=localStorage.getItem('theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.dataset.theme='dark';if(/(^|; )at_plan=premium/.test(document.cookie))document.documentElement.classList.add('ad-free');if(/(^|; )at_name=/.test(document.cookie))document.documentElement.classList.add('signed-in')}catch(e){}`
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const [idx, trending] = await Promise.all([safe(getCategoryIndex(), null), safe(getTopTags(14), [])])
@@ -52,6 +53,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <main id="main">{children}</main>
         <SiteFooter idx={idx} />
         <AutoAds />
+        <SignupNudge />
         {ga && (
           <>
             <Script src={`https://www.googletagmanager.com/gtag/js?id=${ga}`} strategy="lazyOnload" />

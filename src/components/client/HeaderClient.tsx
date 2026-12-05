@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useMember } from './Members'
 import Link from '@/components/Link'
 import { usePathname } from 'next/navigation'
 import { ChevronLeft, ChevronRight, CloseIcon, MenuIcon, MoonIcon, SunIcon, UserIcon } from '../Icons'
@@ -112,22 +113,24 @@ export function MenuDrawer({ children, label = 'Menu', title = 'Sections', close
   )
 }
 
-function readNameCookie(): string | null {
-  const m = document.cookie.match(/(?:^|;\s*)at_name=([^;]+)/)
-  return m ? decodeURIComponent(m[1]) : null
-}
-
 /** Shows "Sign in" or the reader's first name. Client-side so every page stays fully cached. */
-export function AccountLink({ compact = false }: { compact?: boolean }) {
-  const [name, setName] = useState<string | null>(null)
-  useEffect(() => setName(readNameCookie()), [])
+export function AccountLink({ compact = false, lang = 'en' }: { compact?: boolean; lang?: 'en' | 'ur' }) {
+  const { name, premium } = useMember()
+  const L = lang === 'ur' ? { in: 'سائن ان', hi: 'اکاؤنٹ' } : { in: 'Sign in', hi: 'Hi,' }
   if (compact)
     return (
-      <Link href={name ? '/account/' : '/account/signin/'} className="icon-btn" aria-label={name ? `Your account (${name})` : 'Sign in'}>
+      <Link href={name ? '/account/' : '/account/signin/'} className="icon-btn" aria-label={name ? `Your account (${name})` : L.in}>
         <UserIcon />
       </Link>
     )
-  return name ? <Link href="/account/">Hi, {name}</Link> : <Link href="/account/signin/">Sign in</Link>
+  return name ? (
+    <Link href="/account/" className={premium ? 'acct acct--premium' : 'acct'}>
+      {premium && <span aria-hidden="true">★ </span>}
+      {lang === 'ur' ? name : `${L.hi} ${name}`}
+    </Link>
+  ) : (
+    <Link href="/account/signin/">{L.in}</Link>
+  )
 }
 
 export function ThemeToggle() {

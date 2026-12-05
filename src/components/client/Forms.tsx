@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState, type FormEvent } from 'react'
-import { useRouter } from 'next/navigation'
+import { BotFields, botFields } from './Bot'
+import { safeNext } from '@/lib/nav'
 
 type Status = { kind: 'idle' | 'busy' | 'ok' | 'err'; msg?: string }
 
@@ -22,9 +23,10 @@ export function NewsletterForm({ source = 'site', dark = false, buttonLabel, lan
   const id = `nl-${source}`
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    const f = new FormData(e.currentTarget)
+    const form = e.currentTarget
+    const f = new FormData(form)
     setS({ kind: 'busy' })
-    const r = await post('/api/newsletter/', { email: f.get('email'), website: f.get('website'), source })
+    const r = await post('/api/newsletter/', { email: f.get('email'), source, ...(await botFields(form)) })
     setS(r.ok ? { kind: 'ok', msg: lang === 'ur' ? L.ok : r.data.message || L.ok } : { kind: 'err', msg: lang === 'ur' ? L.err : r.data.message || L.err })
   }
   if (s.kind === 'ok') return <p className="form-msg form-msg--ok" role="status">{s.msg}</p>
@@ -33,28 +35,26 @@ export function NewsletterForm({ source = 'site', dark = false, buttonLabel, lan
       <div className="signup-row">
         <label htmlFor={id} className="sr-only">{L.email}</label>
         <input id={id} name="email" type="email" required autoComplete="email" placeholder={L.ph} className="input" dir="auto" />
-        <input name="website" tabIndex={-1} autoComplete="off" className="hp" aria-hidden="true" />
         <button className={`btn ${dark ? 'btn-light' : 'btn-red'}`} disabled={s.kind === 'busy'}>
           {s.kind === 'busy' ? L.busy : buttonLabel ?? L.btn}
         </button>
       </div>
+      <BotFields />
       {s.kind === 'err' && <p className="form-msg form-msg--err" role="alert" style={{ marginTop: 10 }}>{s.msg}</p>}
     </form>
   )
 }
 
 export function AuthForm({ mode, next = '/account/' }: { mode: 'signin' | 'join'; next?: string }) {
-  const router = useRouter()
   const [s, setS] = useState<Status>({ kind: 'idle' })
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    const f = Object.fromEntries(new FormData(e.currentTarget))
+    const form = e.currentTarget
+    const f = { ...Object.fromEntries(new FormData(form)), ...(await botFields(form)) }
     setS({ kind: 'busy' })
     const r = await post(`/api/auth/${mode === 'join' ? 'register' : 'login'}/`, f)
-    if (r.ok) {
-      router.push(next)
-      router.refresh()
-    } else setS({ kind: 'err', msg: r.data.message || 'Something went wrong. Please try again.' })
+    if (r.ok) window.location.assign(safeNext(next, mode === 'join'))
+    else setS({ kind: 'err', msg: r.data.message || 'Something went wrong. Please try again.' })
   }
   return (
     <form onSubmit={onSubmit}>
@@ -78,7 +78,7 @@ export function AuthForm({ mode, next = '/account/' }: { mode: 'signin' | 'join'
           <span>Send me The Azadi Times Daily Briefing (free, unsubscribe anytime)</span>
         </label>
       )}
-      <input name="website" tabIndex={-1} autoComplete="off" className="hp" aria-hidden="true" />
+      <BotFields />
       {s.kind === 'err' && <p className="form-msg form-msg--err" role="alert">{s.msg}</p>}
       <button className="btn btn-red" disabled={s.kind === 'busy'} style={{ width: '100%' }}>
         {s.kind === 'busy' ? 'Please wait…' : mode === 'join' ? 'Create free account' : 'Sign in'}
@@ -88,14 +88,15 @@ export function AuthForm({ mode, next = '/account/' }: { mode: 'signin' | 'join'
 }
 
 export function SignOutButton() {
-  const router = useRouter()
   return (
     <button
       className="btn btn-ghost"
       onClick={async () => {
         await fetch('/api/auth/logout/', { method: 'POST' })
-        router.push('/')
-        router.refresh()
+        try {
+          sessionStorage.removeItem('at_saved')
+        } catch {}
+        window.location.assign('/')
       }}
     >
       Sign out
@@ -114,7 +115,7 @@ export function CommentForm({ postId, signedInName }: { postId: number; signedIn
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = e.currentTarget
-    const f = Object.fromEntries(new FormData(form))
+    const f = { ...Object.fromEntries(new FormData(form)), ...(await botFields(form)) }
     setS({ kind: 'busy' })
     const r = await post('/api/comments/', { ...f, post: postId })
     if (r.ok) {
@@ -141,7 +142,7 @@ export function CommentForm({ postId, signedInName }: { postId: number; signedIn
         <label htmlFor="c-body">Comment</label>
         <textarea id="c-body" name="content" className="input" required minLength={3} maxLength={4000} />
       </div>
-      <input name="website" tabIndex={-1} autoComplete="off" className="hp" aria-hidden="true" />
+      <BotFields />
       {s.kind === 'ok' && <p className="form-msg form-msg--ok" role="status">{s.msg}</p>}
       {s.kind === 'err' && <p className="form-msg form-msg--err" role="alert">{s.msg}</p>}
       <div>

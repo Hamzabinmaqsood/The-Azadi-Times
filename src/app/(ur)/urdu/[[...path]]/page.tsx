@@ -26,6 +26,7 @@ import { HomeBlock, LeadPackage, TopicsBlock } from '@/components/home/Sections'
 import { AdSlot, ReadingProgress, ShareBar } from '@/components/client/Widgets'
 import { ListenButton } from '@/components/client/Listen'
 import { PreferredSource } from '@/components/client/PreferredSource'
+import { SaveButton } from '@/components/client/Members'
 import { KeepReading, type ReadingTab } from '@/components/KeepReading'
 import { urSections } from '@/components/ur/Chrome'
 
@@ -251,7 +252,7 @@ function AboutUr({ idx }: { idx: UrCategoryIndex }) {
             <li><a className="chip" href="/" lang="en">English edition</a></li>
             <li><Link className="chip" href={`/${site.pages.about}/`}>ہمارے بارے میں</Link></li>
           </ul>
-          <div style={{ marginTop: 22 }}><PreferredSource lang="ur" compact /></div>
+          <div style={{ marginTop: 22 }}><PreferredSource lang="ur" card /></div>
         </div>
       </div>
     </section>
@@ -412,6 +413,8 @@ async function Article({ post, seo }: { post: Story; seo?: AioHead }) {
                 </div>
                 <div className="byline__actions">
                   <ListenButton lang="ur" title={post.title} dek={post.excerpt} minutes={post.readingTime} />
+                  <SaveButton path={post.path} title={post.title} image={post.image?.src} />
+                  <PreferredSource lang="ur" />
                   <ShareBar url={url} title={post.title} />
                 </div>
               </div>
@@ -441,8 +444,6 @@ async function Article({ post, seo }: { post: Story; seo?: AioHead }) {
                 ))}
               </div>
             )}
-
-            <PreferredSource lang="ur" />
 
             <p className="notice">
               کوئی غلطی نظر آئی؟ <Link href={`/${site.pages.contact}/`}>ہمیں بتائیں</Link>۔

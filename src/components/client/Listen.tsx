@@ -7,6 +7,10 @@
  * The button only appears when the device has a voice for the page language (Urdu voices: most Android phones).
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { memberName, openJoin } from './Members'
+
+/** Listening is a free-account perk (drives sign-ups). Set NEXT_PUBLIC_LISTEN_FOR_EVERYONE=true to open it to all. */
+const MEMBERS_ONLY = process.env.NEXT_PUBLIC_LISTEN_FOR_EVERYONE !== 'true'
 
 type Lang = 'en' | 'ur'
 const L = {
@@ -129,9 +133,10 @@ export function ListenButton({ lang = 'en', title, dek, minutes }: { lang?: Lang
 
   const play = () => {
     if (state === 'idle') {
-      const root = document.querySelector<HTMLElement>('.prose')
-      if (!root) return
-      chunks.current = collect(root, [title, dek ?? ''].filter(Boolean))
+      if (MEMBERS_ONLY && !memberName()) return openJoin('listen')
+      const roots = [...document.querySelectorAll<HTMLElement>('.prose:not([hidden])')]
+      if (!roots.length) return
+      chunks.current = roots.flatMap((root, i) => collect(root, i === 0 ? [title, dek ?? ''].filter(Boolean) : []))
       idx.current = 0
     }
     setState('playing')

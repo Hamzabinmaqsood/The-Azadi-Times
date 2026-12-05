@@ -145,7 +145,7 @@ function AboutBlock({ bySlug }: { bySlug: Map<string, { path: string }> }) {
             <li><Link className="chip" href="/topics/">All topics</Link></li>
             <li><Link className="chip" href={`/${site.pages.about}/`}>About us</Link></li>
           </ul>
-          <div style={{ marginTop: 22 }}><PreferredSource compact /></div>
+          <div style={{ marginTop: 22 }}><PreferredSource card /></div>
         </div>
       </div>
     </section>

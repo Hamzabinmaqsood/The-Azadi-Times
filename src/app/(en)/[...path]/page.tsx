@@ -7,7 +7,7 @@ import type { Metadata } from 'next'
 import Link from '@/components/Link'
 import { notFound, permanentRedirect } from 'next/navigation'
 import { absoluteUrl, site } from '@/config/site'
-import { getCategoryIndex, getComments, getPageBySlug, getPostBySlug, getPosts, getPostsInSections, getRankMathHead, probeWpRedirect, safe } from '@/lib/wp'
+import { getMembership, getCategoryIndex, getComments, getPageBySlug, getPostBySlug, getPosts, getPostsInSections, getRankMathHead, probeWpRedirect, safe } from '@/lib/wp'
 import { articleMetadata, breadcrumbLd, newsArticleLd, parseHead, robots } from '@/lib/seo'
 import { formatFull, initials, railTime } from '@/lib/format'
 import { countTopLevelParagraphs, splitAfterParagraphs } from '@/lib/html'
@@ -17,6 +17,7 @@ import { SectionHead, StoryCard, StoryImage, pillarClass } from '@/components/St
 import { AdSlot, ReadingProgress, ShareBar } from '@/components/client/Widgets'
 import { ListenButton } from '@/components/client/Listen'
 import { PreferredSource } from '@/components/client/PreferredSource'
+import { PremiumGate, SaveButton } from '@/components/client/Members'
 import { KeepReading, type ReadingTab } from '@/components/KeepReading'
 import { keepReadingTabs } from '@/config/sections'
 import { CommentForm } from '@/components/client/Forms'
@@ -113,7 +114,11 @@ async function Article({ post }: { post: Story }) {
   // Where to place modules between paragraphs: an ad early (after p3), "Read more" links,
   // a second ad in long stories. Short or page-builder articles get the ad right after the text.
   const plan: { after: number; kind: 'ad' | 'read'; stories?: Story[] }[] = []
-  if (paras >= 3) plan.push({ after: 2, kind: 'read', stories: rel.slice(0, 2) })
+  const premium = !!post.premium
+  const membership = premium ? await getMembership() : null
+  if (premium) {
+    /* teaser only: no modules inside it */
+  } else if (paras >= 3) plan.push({ after: 2, kind: 'read', stories: rel.slice(0, 2) })
   if (paras >= 4) plan.push({ after: Math.min(4, paras - 1), kind: 'ad' })
   if (paras >= 9) plan.push({ after: 7, kind: 'read', stories: rel.slice(2, 4) })
   if (paras >= 12) plan.push({ after: 10, kind: 'ad' })
@@ -133,7 +138,10 @@ async function Article({ post }: { post: Story }) {
           <div className="article__main">
             <header className="article__header">
               <Crumbs items={crumbs} />
-              {cat && <Link href={cat.path} className="kicker">{cat.short}</Link>}
+              <div className="article__kickers">
+                {cat && <Link href={cat.path} className="kicker">{cat.short}</Link>}
+                {post.premium && <a href="/membership/" className="premium-tag">★ Premium</a>}
+              </div>
               <h1 className="article__title">{post.title}</h1>
               {post.excerpt && <p className="article__dek">{post.excerpt}</p>}
               <div className="byline">
@@ -154,6 +162,8 @@ async function Article({ post }: { post: Story }) {
                 </div>
                 <div className="byline__actions">
                   <ListenButton title={post.title} dek={post.excerpt} minutes={post.readingTime} />
+                  <SaveButton path={post.path} title={post.title} image={post.image?.src} />
+                  <PreferredSource />
                   <ShareBar url={url} title={post.title} />
                 </div>
               </div>
@@ -166,14 +176,22 @@ async function Article({ post }: { post: Story }) {
               </figure>
             )}
 
-            <div className="prose">
-              {parts.map((part, i) => (
-                <ArticlePart key={i} html={part} module={steps[i]} />
-              ))}
-              {!adInText && (
-                <div className="inline-ad"><AdSlot kind="inline" /></div>
-              )}
-            </div>
+            {premium ? (
+              <>
+                <JsonLd data={{ '@context': 'https://schema.org', '@type': 'NewsArticle', headline: post.title, url, isAccessibleForFree: false, hasPart: { '@type': 'WebPageElement', isAccessibleForFree: false, cssSelector: '.paywall' } }} />
+                <div className="prose premium-teaser" id="premium-teaser" dangerouslySetInnerHTML={{ __html: html }} />
+                <PremiumGate postId={post.id} freeReads={membership?.free_premium_reads ?? 3} />
+              </>
+            ) : (
+              <div className="prose">
+                {parts.map((part, i) => (
+                  <ArticlePart key={i} html={part} module={steps[i]} />
+                ))}
+                {!adInText && (
+                  <div className="inline-ad"><AdSlot kind="inline" /></div>
+                )}
+              </div>
+            )}
 
             {post.tags.length > 0 && (
               <div className="article__tags">
@@ -183,8 +201,6 @@ async function Article({ post }: { post: Story }) {
                 ))}
               </div>
             )}
-
-            <PreferredSource />
 
             <p className="notice">
               Spotted an error? <Link href={`/${site.pages.contact}/`}>Tell us</Link> — read our <Link href={`/${site.pages.corrections}/`}>corrections policy</Link>.

@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Azadi Times Headless Bridge
- * Description: Connects WordPress to the new Next.js front end — instant cache refresh on publish, public author data, newsletter, reader accounts, comments, and redirecting the old theme to the new site.
- * Version:     1.2.0
+ * Description: Connects WordPress to the new Next.js front end — instant cache refresh on publish, public author data, newsletter, reader accounts & Premium membership, comments, and redirecting the old theme to the new site.
+ * Version:     1.3.0
  * Author:      The Azadi Times
  * Requires PHP: 7.4
  *
@@ -163,13 +163,20 @@ final class Azadi_Headless {
 		return '' !== $secret && strlen( $secret ) >= 24 && hash_equals( $secret, $given );
 	}
 
-	private static function public_user( WP_User $u ) {
-		return array(
-			'id'     => (int) $u->ID,
-			'name'   => $u->display_name,
-			'email'  => $u->user_email,
-			'avatar' => get_avatar_url( $u->ID, array( 'size' => 96 ) ),
+	public static function public_user( WP_User $u ) {
+		return array_merge(
+			array(
+				'id'     => (int) $u->ID,
+				'name'   => $u->display_name,
+				'email'  => $u->user_email,
+				'avatar' => get_user_meta( $u->ID, 'azadi_avatar', true ) ?: get_avatar_url( $u->ID, array( 'size' => 96 ) ),
+			),
+			Azadi_Members::plan_of( $u->ID )
 		);
+	}
+
+	public static function mailpoet_subscribe( $email, $name = '' ) {
+		return self::mailpoet_add( $email, $name );
 	}
 
 	/* ------------------------------------------------------------ REST fields */
@@ -194,6 +201,7 @@ final class Azadi_Headless {
 						) : null,
 						'primary_category' => $primary ?: null,
 						'reading_time'     => max( 1, (int) round( $words / 220 ) ),
+						'premium'          => Azadi_Members::is_premium_post( $post['id'] ),
 					);
 				},
 				'schema'       => array( 'type' => 'object', 'context' => array( 'view' ) ),
@@ -467,5 +475,466 @@ final class Azadi_Headless {
 	}
 }
 
-register_activation_hook( __FILE__, array( 'Azadi_Headless', 'activate' ) );
+/**
+ * Reader membership: free accounts and Azadi Premium.
+ *  - Premium is stored on the user (Users → Edit user → "Azadi membership"), set by hand after a JazzCash /
+ *    Easypaisa / bank payment, or automatically by a payment provider through the webhook.
+ *  - Posts ticked "Premium (members only)" show only a teaser in the public REST API and feeds; the front end
+ *    unlocks the full text for Premium members (and free accounts get a few Premium reads per month).
+ */
+final class Azadi_Members {
+
+	const OPT = 'azadi_members';
+
+	public static function init() {
+		add_action( 'admin_menu', array( __CLASS__, 'admin_menu' ) );
+		add_action( 'admin_init', array( __CLASS__, 'register_settings' ) );
+		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );
+		add_action( 'init', array( __CLASS__, 'register_meta' ) );
+		add_action( 'add_meta_boxes', array( __CLASS__, 'meta_box' ) );
+		add_action( 'save_post_post', array( __CLASS__, 'save_meta_box' ), 10, 2 );
+		add_filter( 'rest_prepare_post', array( __CLASS__, 'protect_rest' ), 20, 3 );
+		add_filter( 'the_content_feed', array( __CLASS__, 'protect_feed' ), 99 );
+		add_filter( 'the_excerpt_rss', array( __CLASS__, 'protect_feed' ), 99 );
+		// user profile (admin)
+		add_action( 'show_user_profile', array( __CLASS__, 'profile_fields' ) );
+		add_action( 'edit_user_profile', array( __CLASS__, 'profile_fields' ) );
+		add_action( 'personal_options_update', array( __CLASS__, 'save_profile' ) );
+		add_action( 'edit_user_profile_update', array( __CLASS__, 'save_profile' ) );
+		add_filter( 'manage_users_columns', function ( $c ) {
+			$c['azadi_plan'] = 'Membership';
+			return $c;
+		} );
+		add_filter( 'manage_users_custom_column', function ( $out, $col, $uid ) {
+			if ( 'azadi_plan' !== $col ) {
+				return $out;
+			}
+			$p = self::plan_of( $uid );
+			return 'premium' === $p['plan'] ? '<strong style="color:#b0151f">Premium</strong> · until ' . esc_html( gmdate( 'j M Y', $p['plan_expires'] ) ) : 'Free';
+		}, 10, 3 );
+	}
+
+	public static function cfg( $key ) {
+		$d = self::defaults();
+		$o = wp_parse_args( get_option( self::OPT, array() ), $d );
+		return isset( $o[ $key ] ) ? $o[ $key ] : '';
+	}
+
+	private static function defaults() {
+		return array(
+			'enabled'              => 1,
+			'price_monthly'        => 'Rs 299',
+			'price_yearly'         => 'Rs 2,499',
+			'price_monthly_intl'   => '$2.99',
+			'price_yearly_intl'    => '$24.99',
+			'checkout_monthly_url' => '',
+			'checkout_yearly_url'  => '',
+			'payment_instructions' => "JazzCash / Easypaisa: 03XX-XXXXXXX (Account title: The Azadi Times)\nBank transfer: Bank name — Account title — IBAN PK00XXXX0000000000000000",
+			'whatsapp'             => '',
+			'free_premium_reads'   => 3,
+			'webhook_secret'       => '',
+		);
+	}
+
+	public static function activate() {
+		$o = get_option( self::OPT, array() );
+		if ( empty( $o['webhook_secret'] ) ) {
+			$o['webhook_secret'] = wp_generate_password( 40, false, false );
+		}
+		update_option( self::OPT, wp_parse_args( $o, self::defaults() ), false );
+	}
+
+	/* ------------------------------------------------------------ plan */
+
+	/** @return array{plan:string,plan_expires:int} */
+	public static function plan_of( $user_id ) {
+		$exp = (int) get_user_meta( $user_id, 'azadi_plan_expires', true );
+		$is  = 'premium' === get_user_meta( $user_id, 'azadi_plan', true ) && $exp > time();
+		return array( 'plan' => $is ? 'premium' : 'free', 'plan_expires' => $is ? $exp : 0 );
+	}
+
+	public static function set_premium( $user_id, $expires ) {
+		update_user_meta( $user_id, 'azadi_plan', 'premium' );
+		update_user_meta( $user_id, 'azadi_plan_expires', (int) $expires );
+	}
+
+	public static function is_premium_post( $post_id ) {
+		return (bool) get_post_meta( $post_id, '_azadi_premium', true );
+	}
+
+	/* ------------------------------------------------------------ premium posts */
+
+	public static function register_meta() {
+		register_post_meta( 'post', '_azadi_premium', array( 'type' => 'boolean', 'single' => true, 'show_in_rest' => false, 'auth_callback' => function () {
+			return current_user_can( 'edit_posts' );
+		} ) );
+	}
+
+	public static function meta_box() {
+		add_meta_box( 'azadi_premium', 'Azadi Premium', function ( $post ) {
+			wp_nonce_field( 'azadi_premium', 'azadi_premium_nonce' );
+			printf(
+				'<label><input type="checkbox" name="azadi_premium" value="1" %s /> <strong>Premium (members only)</strong></label><p class="description">Readers see the first paragraphs; Premium members read everything. Use for exclusives, investigations and in-depth analysis.</p>',
+				checked( self::is_premium_post( $post->ID ), true, false )
+			);
+		}, 'post', 'side', 'high' );
+	}
+
+	public static function save_meta_box( $post_id, $post ) {
+		if ( ! isset( $_POST['azadi_premium_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['azadi_premium_nonce'] ) ), 'azadi_premium' ) ) {
+			return;
+		}
+		if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE || ! current_user_can( 'edit_post', $post_id ) ) {
+			return;
+		}
+		if ( ! empty( $_POST['azadi_premium'] ) ) {
+			update_post_meta( $post_id, '_azadi_premium', 1 );
+		} else {
+			delete_post_meta( $post_id, '_azadi_premium' );
+		}
+	}
+
+	/** First paragraphs of a post (what non-members see). */
+	public static function teaser( $html, $paras = 3 ) {
+		if ( preg_match_all( '#<p[\s>].*?</p>#is', $html, $m ) && count( $m[0] ) ) {
+			return implode( "\n", array_slice( $m[0], 0, $paras ) );
+		}
+		return wp_trim_words( wp_strip_all_tags( $html ), 80 );
+	}
+
+	public static function protect_rest( $response, $post, $request ) {
+		if ( ! self::is_premium_post( $post->ID ) || Azadi_Headless::authorized( $request ) ) {
+			return $response;
+		}
+		if ( current_user_can( 'edit_post', $post->ID ) ) {
+			return $response; // editors in the block editor
+		}
+		$data = $response->get_data();
+		if ( isset( $data['content']['rendered'] ) ) {
+			$data['content']['rendered']  = self::teaser( $data['content']['rendered'] );
+			$data['content']['protected'] = true;
+			$data['content']['premium']   = true;
+		}
+		$response->set_data( $data );
+		return $response;
+	}
+
+	public static function protect_feed( $content ) {
+		$post = get_post();
+		return $post && self::is_premium_post( $post->ID ) ? self::teaser( $content, 2 ) : $content;
+	}
+
+	/* ------------------------------------------------------------ REST */
+
+	public static function routes() {
+		$ns     = 'azadi/v1';
+		$secure = function ( $cb ) {
+			return array(
+				'methods'             => 'POST',
+				'permission_callback' => array( 'Azadi_Headless', 'authorized' ),
+				'callback'            => $cb,
+			);
+		};
+		register_rest_route( $ns, '/membership', array(
+			'methods'             => 'GET',
+			'permission_callback' => '__return_true',
+			'callback'            => array( __CLASS__, 'public_settings' ),
+		) );
+		register_rest_route( $ns, '/me', $secure( array( __CLASS__, 'me' ) ) );
+		register_rest_route( $ns, '/premium-content', $secure( array( __CLASS__, 'premium_content' ) ) );
+		register_rest_route( $ns, '/save', $secure( array( __CLASS__, 'save' ) ) );
+		register_rest_route( $ns, '/google-login', $secure( array( __CLASS__, 'google_login' ) ) );
+		register_rest_route( $ns, '/membership-webhook', array(
+			'methods'             => 'POST',
+			'permission_callback' => function ( WP_REST_Request $req ) {
+				$secret = (string) self::cfg( 'webhook_secret' );
+				return strlen( $secret ) >= 24 && hash_equals( $secret, (string) $req->get_header( 'x-azadi-webhook' ) );
+			},
+			'callback'            => array( __CLASS__, 'webhook' ),
+		) );
+	}
+
+	public static function public_settings() {
+		$keys = array( 'enabled', 'price_monthly', 'price_yearly', 'price_monthly_intl', 'price_yearly_intl', 'checkout_monthly_url', 'checkout_yearly_url', 'payment_instructions', 'whatsapp', 'free_premium_reads' );
+		$out  = array();
+		foreach ( $keys as $k ) {
+			$out[ $k ] = self::cfg( $k );
+		}
+		$out['enabled']            = (bool) $out['enabled'];
+		$out['free_premium_reads'] = (int) $out['free_premium_reads'];
+		return $out;
+	}
+
+	private static function reads_key() {
+		return 'azadi_premium_reads_' . gmdate( 'Ym' );
+	}
+
+	private static function reads_left( $user_id ) {
+		$used = (array) get_user_meta( $user_id, self::reads_key(), true );
+		return max( 0, (int) self::cfg( 'free_premium_reads' ) - count( array_filter( $used ) ) );
+	}
+
+	private static function user_or_error( WP_REST_Request $req ) {
+		$u = get_userdata( (int) $req['user_id'] );
+		return $u ? $u : new WP_Error( 'no_user', 'Account not found', array( 'status' => 404 ) );
+	}
+
+	public static function me( WP_REST_Request $req ) {
+		$u = self::user_or_error( $req );
+		if ( is_wp_error( $u ) ) {
+			return $u;
+		}
+		$saved = get_user_meta( $u->ID, 'azadi_saved', true );
+		return array(
+			'user'       => Azadi_Headless::public_user( $u ),
+			'saved'      => is_array( $saved ) ? array_values( $saved ) : array(),
+			'reads_left' => self::reads_left( $u->ID ),
+			'since'      => strtotime( $u->user_registered ),
+		);
+	}
+
+	/** Full text of a Premium post for a signed-in reader (members always; free accounts use a monthly allowance). */
+	public static function premium_content( WP_REST_Request $req ) {
+		$post = get_post( (int) $req['post_id'] );
+		if ( ! $post || 'publish' !== $post->post_status || 'post' !== $post->post_type ) {
+			return new WP_Error( 'not_found', 'Not found', array( 'status' => 404 ) );
+		}
+		$uid  = (int) $req['user_id'];
+		$plan = $uid ? self::plan_of( $uid ) : array( 'plan' => 'anon' );
+		$ok   = ! self::is_premium_post( $post->ID ) || 'premium' === $plan['plan'];
+		$left = $uid ? self::reads_left( $uid ) : 0;
+		if ( ! $ok && $uid ) {
+			$used = (array) get_user_meta( $uid, self::reads_key(), true );
+			if ( in_array( $post->ID, $used, true ) ) {
+				$ok = true; // already unlocked this month
+			} elseif ( $left > 0 && ! empty( $req['use_allowance'] ) ) {
+				$used[] = $post->ID;
+				update_user_meta( $uid, self::reads_key(), array_values( array_unique( array_filter( $used ) ) ) );
+				$ok   = true;
+				$left = $left - 1;
+			}
+		}
+		if ( ! $ok ) {
+			return array( 'locked' => true, 'plan' => $plan['plan'], 'reads_left' => $left );
+		}
+		$GLOBALS['post'] = $post; // phpcs:ignore
+		setup_postdata( $post );
+		$html = apply_filters( 'the_content', $post->post_content );
+		wp_reset_postdata();
+		return array( 'locked' => false, 'plan' => $plan['plan'], 'reads_left' => $left, 'html' => $html );
+	}
+
+	/** Saved stories (from both editions) — stored as small snapshots so the list loads without extra requests. */
+	public static function save( WP_REST_Request $req ) {
+		$u = self::user_or_error( $req );
+		if ( is_wp_error( $u ) ) {
+			return $u;
+		}
+		$saved = get_user_meta( $u->ID, 'azadi_saved', true );
+		$saved = is_array( $saved ) ? $saved : array();
+		$path  = '/' . ltrim( (string) wp_parse_url( esc_url_raw( (string) $req['path'] ), PHP_URL_PATH ), '/' );
+		$saved = array_values( array_filter( $saved, function ( $s ) use ( $path ) {
+			return isset( $s['path'] ) && $s['path'] !== $path;
+		} ) );
+		if ( 'remove' !== $req['action'] && '/' !== $path ) {
+			array_unshift( $saved, array(
+				'path'  => $path,
+				'title' => sanitize_text_field( (string) $req['title'] ),
+				'image' => esc_url_raw( (string) $req['image'] ),
+				'at'    => time(),
+			) );
+			$saved = array_slice( $saved, 0, 300 );
+		}
+		update_user_meta( $u->ID, 'azadi_saved', $saved );
+		return array( 'ok' => true, 'saved' => $saved );
+	}
+
+	/** Sign in with Google: the front end has already verified Google's ID token. */
+	public static function google_login( WP_REST_Request $req ) {
+		$email = sanitize_email( (string) $req['email'] );
+		$sub   = sanitize_text_field( (string) $req['sub'] );
+		if ( ! is_email( $email ) || '' === $sub ) {
+			return new WP_Error( 'invalid', 'Invalid Google account', array( 'status' => 400 ) );
+		}
+		$users = get_users( array( 'meta_key' => 'azadi_google_sub', 'meta_value' => $sub, 'number' => 1 ) );
+		$u     = $users ? $users[0] : get_user_by( 'email', $email );
+		$new   = false;
+		if ( ! $u ) {
+			$name  = sanitize_text_field( (string) $req['name'] ) ?: current( explode( '@', $email ) );
+			$base  = sanitize_user( current( explode( '@', $email ) ), true ) ?: 'reader';
+			$login = $base;
+			$i     = 1;
+			while ( username_exists( $login ) ) {
+				$login = $base . ++$i;
+			}
+			$id = wp_insert_user( array(
+				'user_login'   => $login,
+				'user_email'   => $email,
+				'user_pass'    => wp_generate_password( 32 ),
+				'display_name' => $name,
+				'first_name'   => current( explode( ' ', $name ) ),
+				'role'         => 'subscriber',
+			) );
+			if ( is_wp_error( $id ) ) {
+				return new WP_Error( 'failed', 'Could not create your account.', array( 'status' => 400 ) );
+			}
+			update_user_meta( $id, 'azadi_signup_source', 'google' );
+			if ( ! empty( $req['newsletter'] ) ) {
+				Azadi_Headless::mailpoet_subscribe( $email, $name );
+			}
+			$u   = get_userdata( $id );
+			$new = true;
+		}
+		update_user_meta( $u->ID, 'azadi_google_sub', $sub );
+		if ( ! empty( $req['picture'] ) ) {
+			update_user_meta( $u->ID, 'azadi_avatar', esc_url_raw( (string) $req['picture'] ) );
+		}
+		return array( 'ok' => true, 'new' => $new, 'user' => Azadi_Headless::public_user( $u ) );
+	}
+
+	/**
+	 * Payment provider / automation webhook. Header X-Azadi-Webhook: <secret>.
+	 * Body: {"email":"reader@example.com","plan":"premium","days":30}  or  {"email":…,"plan":"free"} to cancel.
+	 */
+	public static function webhook( WP_REST_Request $req ) {
+		$u = get_user_by( 'email', sanitize_email( (string) $req['email'] ) );
+		if ( ! $u ) {
+			return new WP_Error( 'no_user', 'No account with this email', array( 'status' => 404 ) );
+		}
+		if ( 'free' === $req['plan'] ) {
+			delete_user_meta( $u->ID, 'azadi_plan' );
+			delete_user_meta( $u->ID, 'azadi_plan_expires' );
+		} else {
+			$cur  = self::plan_of( $u->ID );
+			$from = max( time(), (int) $cur['plan_expires'] );
+			$days = max( 1, min( 800, (int) ( $req['days'] ? $req['days'] : 30 ) ) );
+			self::set_premium( $u->ID, $from + $days * DAY_IN_SECONDS );
+		}
+		return array( 'ok' => true, 'membership' => self::plan_of( $u->ID ) );
+	}
+
+	/* ------------------------------------------------------------ admin */
+
+	public static function profile_fields( $user ) {
+		if ( ! current_user_can( 'edit_users' ) ) {
+			return;
+		}
+		$p   = self::plan_of( $user->ID );
+		$exp = (int) get_user_meta( $user->ID, 'azadi_plan_expires', true );
+		wp_nonce_field( 'azadi_plan', 'azadi_plan_nonce' );
+		echo '<h2>Azadi membership</h2><table class="form-table"><tr><th>Plan</th><td>';
+		printf( '<select name="azadi_plan"><option value="free">Free account</option><option value="premium" %s>Premium</option></select>', selected( 'premium', get_user_meta( $user->ID, 'azadi_plan', true ), false ) );
+		echo ' &nbsp; <span class="description">Status now: <strong>' . ( 'premium' === $p['plan'] ? 'Premium' : 'Free' ) . '</strong></span></td></tr>';
+		printf( '<tr><th>Premium until</th><td><input type="date" name="azadi_plan_expires" value="%s" /> <p class="description">Quick extend: <label><input type="radio" name="azadi_plan_add" value="30"> +1 month</label> &nbsp; <label><input type="radio" name="azadi_plan_add" value="365"> +1 year</label></p></td></tr>', $exp ? esc_attr( gmdate( 'Y-m-d', $exp ) ) : '' );
+		printf( '<tr><th>Signed up with</th><td>%s</td></tr></table>', esc_html( get_user_meta( $user->ID, 'azadi_signup_source', true ) ?: 'WordPress' ) );
+	}
+
+	public static function save_profile( $user_id ) {
+		if ( ! current_user_can( 'edit_users' ) || ! isset( $_POST['azadi_plan_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['azadi_plan_nonce'] ) ), 'azadi_plan' ) ) {
+			return;
+		}
+		$plan = isset( $_POST['azadi_plan'] ) ? sanitize_key( $_POST['azadi_plan'] ) : 'free';
+		if ( 'premium' !== $plan ) {
+			delete_user_meta( $user_id, 'azadi_plan' );
+			delete_user_meta( $user_id, 'azadi_plan_expires' );
+			return;
+		}
+		$exp = ! empty( $_POST['azadi_plan_expires'] ) ? strtotime( sanitize_text_field( wp_unslash( $_POST['azadi_plan_expires'] ) ) . ' 23:59:59 UTC' ) : 0;
+		if ( ! empty( $_POST['azadi_plan_add'] ) ) {
+			$exp = max( time(), (int) $exp ) + absint( $_POST['azadi_plan_add'] ) * DAY_IN_SECONDS;
+		}
+		if ( ! $exp ) {
+			$exp = time() + 30 * DAY_IN_SECONDS;
+		}
+		self::set_premium( $user_id, $exp );
+	}
+
+	public static function admin_menu() {
+		add_options_page( 'Azadi Membership', 'Azadi Membership', 'manage_options', 'azadi-membership', array( __CLASS__, 'settings_page' ) );
+	}
+
+	public static function register_settings() {
+		register_setting( 'azadi_members', self::OPT, array(
+			'type'              => 'array',
+			'sanitize_callback' => function ( $in ) {
+				$old = wp_parse_args( get_option( self::OPT, array() ), self::defaults() );
+				$out = array();
+				foreach ( self::defaults() as $k => $v ) {
+					$val = isset( $in[ $k ] ) ? $in[ $k ] : '';
+					switch ( $k ) {
+						case 'enabled':
+							$out[ $k ] = empty( $val ) ? 0 : 1;
+							break;
+						case 'free_premium_reads':
+							$out[ $k ] = min( 50, absint( $val ) );
+							break;
+						case 'checkout_monthly_url':
+						case 'checkout_yearly_url':
+							$out[ $k ] = esc_url_raw( trim( $val ) );
+							break;
+						case 'payment_instructions':
+							$out[ $k ] = sanitize_textarea_field( $val );
+							break;
+						case 'webhook_secret':
+							$out[ $k ] = $val ? sanitize_text_field( $val ) : $old[ $k ];
+							break;
+						default:
+							$out[ $k ] = sanitize_text_field( $val );
+					}
+				}
+				return $out;
+			},
+		) );
+	}
+
+	public static function settings_page() {
+		$o = wp_parse_args( get_option( self::OPT, array() ), self::defaults() );
+		$row = function ( $k, $label, $help = '', $type = 'text' ) use ( $o ) {
+			$name = esc_attr( self::OPT . '[' . $k . ']' );
+			echo '<tr><th scope="row"><label for="' . esc_attr( $k ) . '">' . esc_html( $label ) . '</label></th><td>';
+			if ( 'textarea' === $type ) {
+				echo '<textarea id="' . esc_attr( $k ) . '" name="' . $name . '" rows="5" class="large-text">' . esc_textarea( $o[ $k ] ) . '</textarea>';
+			} elseif ( 'checkbox' === $type ) {
+				echo '<label><input type="checkbox" id="' . esc_attr( $k ) . '" name="' . $name . '" value="1" ' . checked( ! empty( $o[ $k ] ), true, false ) . ' /> ' . wp_kses_post( $help ) . '</label>';
+				$help = '';
+			} else {
+				echo '<input type="' . esc_attr( $type ) . '" id="' . esc_attr( $k ) . '" name="' . $name . '" value="' . esc_attr( $o[ $k ] ) . '" class="regular-text" />';
+			}
+			if ( $help ) {
+				echo '<p class="description">' . wp_kses_post( $help ) . '</p>';
+			}
+			echo '</td></tr>';
+		};
+		echo '<div class="wrap"><h1>Azadi Membership</h1><p>Plans shown on <code>/membership/</code>. To make someone Premium by hand: <strong>Users → Edit → Azadi membership</strong>. To lock a story: tick <strong>Premium (members only)</strong> when editing the post.</p>';
+		echo '<form method="post" action="options.php">';
+		settings_fields( 'azadi_members' );
+		echo '<table class="form-table" role="presentation">';
+		$row( 'enabled', 'Premium membership', 'Show the Premium plan and “Go Premium” buttons on the site', 'checkbox' );
+		$row( 'price_monthly', 'Monthly price (Pakistan)', 'e.g. Rs 299' );
+		$row( 'price_yearly', 'Yearly price (Pakistan)', 'e.g. Rs 2,499' );
+		$row( 'price_monthly_intl', 'Monthly price (abroad)', 'e.g. $2.99 or £2.49 — for readers outside Pakistan' );
+		$row( 'price_yearly_intl', 'Yearly price (abroad)', 'e.g. $24.99' );
+		$row( 'checkout_monthly_url', 'Card checkout link — monthly', 'Optional. A hosted payment / subscription link from your payment provider (e.g. Safepay). Leave empty to use the manual payment details below.', 'url' );
+		$row( 'checkout_yearly_url', 'Card checkout link — yearly', 'Optional.', 'url' );
+		$row( 'payment_instructions', 'Manual payment details', 'Shown to readers: JazzCash / Easypaisa / bank account. After you receive a payment, make the reader Premium in Users.', 'textarea' );
+		$row( 'whatsapp', 'WhatsApp for payment proof', 'International format, e.g. 923001234567' );
+		$row( 'free_premium_reads', 'Free Premium reads per month', 'For free (signed-in) accounts. 0 = none.', 'number' );
+		$row( 'webhook_secret', 'Webhook secret', 'For payment providers / automations: <code>POST ' . esc_html( rest_url( 'azadi/v1/membership-webhook' ) ) . '</code> with header <code>X-Azadi-Webhook</code> and body <code>{"email":"…","plan":"premium","days":30}</code>.' );
+		echo '</table>';
+		submit_button();
+		echo '</form></div>';
+	}
+}
+
+register_activation_hook( __FILE__, function () {
+	Azadi_Headless::activate();
+	Azadi_Members::activate();
+} );
 Azadi_Headless::init();
+Azadi_Members::init();
+// upgrading from 1.2 without re-activating: create the webhook secret once
+add_action( 'admin_init', function () {
+	if ( ! get_option( Azadi_Members::OPT ) ) {
+		Azadi_Members::activate();
+	}
+} );

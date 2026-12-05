@@ -57,6 +57,8 @@ export interface Story {
   readingTime?: number
   contentHtml?: string
   commentStatus?: string
+  /** Azadi Premium story: the public text is a teaser; members unlock the rest */
+  premium?: boolean
 }
 
 export interface Page {

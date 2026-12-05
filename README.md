@@ -67,6 +67,15 @@ SEO titles, descriptions and schema come from All in One SEO.
 In Settings → Azadi Headless set Front-end URL `https://azaditimes.com`, paste the same **Revalidate secret** as the English site's
 `REVALIDATE_SECRET`, and tick *Send old-theme visitors to the new site*. New Urdu posts then appear instantly.
 
+## Reader accounts & Azadi Premium
+
+- **Free account** (email or *Continue with Google*): listen to articles, save stories, comment, newsletter, and a few Premium stories a month.
+- **Premium**: no ads (English + Urdu), unlimited Premium stories, members' newsletter, ★ badge.
+- **Lock a story:** when editing a post tick **Premium (members only)** (sidebar box). Readers see the first 3 paragraphs.
+- **Prices & payment details:** WordPress → Settings → **Azadi Membership** (Rs/$ prices, card checkout links, JazzCash/Easypaisa/bank text, WhatsApp number, free Premium reads per month).
+- **Make someone Premium:** Users → Edit user → **Azadi membership** → Premium + "+1 month / +1 year". Or a payment provider calls the webhook shown on the settings page.
+- **Bots:** honeypot + timing check + disposable-email block + rate limits always on. Add Cloudflare Turnstile keys (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`) for the invisible robot check, and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` for Google sign-in.
+
 ## Editing the site
 
 - Brand colours, fonts, spacing: `src/app/globals.css` (top of file).

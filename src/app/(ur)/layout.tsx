@@ -8,6 +8,7 @@ import { setLang } from '@/lib/i18n'
 import { getUrCategoryIndex, getUrTopTags, safe } from '@/lib/wp-ur'
 import { UrFooter, UrHeader } from '@/components/ur/Chrome'
 import { AutoAds } from '@/components/client/Widgets'
+import { SignupNudge } from '@/components/client/Members'
 import '../globals.css'
 import { dmSansUr, naskh, nastaliq } from '../fonts-ur'
 
@@ -34,7 +35,7 @@ export const viewport: Viewport = {
   initialScale: 1,
 }
 
-const themeScript = `try{var t=localStorage.getItem('theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.dataset.theme='dark'}catch(e){}`
+const themeScript = `try{var t=localStorage.getItem('theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.dataset.theme='dark';if(/(^|; )at_plan=premium/.test(document.cookie))document.documentElement.classList.add('ad-free');if(/(^|; )at_name=/.test(document.cookie))document.documentElement.classList.add('signed-in')}catch(e){}`
 
 export default async function UrduLayout({ children }: { children: React.ReactNode }) {
   setLang('ur')
@@ -51,6 +52,7 @@ export default async function UrduLayout({ children }: { children: React.ReactNo
         <main id="main">{children}</main>
         <UrFooter idx={idx} />
         <AutoAds />
+        <SignupNudge />
         {ga && (
           <>
             <Script src={`https://www.googletagmanager.com/gtag/js?id=${ga}`} strategy="lazyOnload" />

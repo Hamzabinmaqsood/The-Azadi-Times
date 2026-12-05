@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { readSession, SESSION_COOKIE } from '@/lib/auth'
-import { clientIp, isEmail, rateLimited, sameOrigin } from '@/lib/guard'
+import { botCheck, clientIp, isEmail, rateLimited, sameOrigin } from '@/lib/guard'
 import { wpSecure } from '@/lib/wp'
 
 export async function POST(req: NextRequest) {
@@ -8,6 +8,8 @@ export async function POST(req: NextRequest) {
   if (rateLimited(req, 'comment', 6, 10 * 60_000)) return NextResponse.json({ message: 'You are commenting too quickly. Please wait a few minutes.' }, { status: 429 })
   const b = (await req.json().catch(() => ({}))) as Record<string, string | number>
   if (b.website) return NextResponse.json({ ok: true, message: 'Thanks!' })
+  const bot = await botCheck(req, b)
+  if (bot) return NextResponse.json({ message: bot }, { status: 400 })
   const content = String(b.content || '').trim()
   const post = Number(b.post)
   if (!post || content.length < 3) return NextResponse.json({ message: 'Please write a comment.' }, { status: 400 })

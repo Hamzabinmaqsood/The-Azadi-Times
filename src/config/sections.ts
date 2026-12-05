@@ -106,6 +106,7 @@ export const homeSections: (HomeSection | { id: string; special: 'newsletter' | 
   { id: 'travel', title: 'Travel & Tourism', slugs: ['travel-tourism'], variant: 'scroller', limit: 8, dek: 'Neelum, Leepa, Rawalakot and beyond — where to go and what to know.' },
   { id: 'culture', title: 'Culture & Life', slugs: ['culture'], variant: 'grid', limit: 4, subs: [{ slug: 'poetry', label: 'Poetry' }, { slug: 'food', label: 'Food' }, { slug: 'entertainment', label: 'Entertainment' }] },
   { id: 'trio', special: 'trio' },
+  { id: 'ad-3', special: 'ad' },
   { id: 'join', special: 'join' },
   { id: 'multimedia', title: 'Multimedia', slugs: ['multimedia'], variant: 'media', limit: 4 },
   { id: 'islamic', title: 'Islamic World', slugs: ['islamic-world'], variant: 'grid', limit: 4 },

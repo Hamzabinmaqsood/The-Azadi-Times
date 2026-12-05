@@ -1,7 +1,7 @@
 import Link from '@/components/Link'
 import { navSections } from '@/config/sections'
 import { site } from '@/config/site'
-import { formatLongDate } from '@/lib/format'
+import { formatLongDate, formatShortDate } from '@/lib/format'
 import type { CategoryIndex } from '@/lib/wp'
 import type { Tag } from '@/lib/types'
 import { SearchIcon } from './Icons'
@@ -25,14 +25,14 @@ export function SiteHeader({ idx, trending }: { idx: CategoryIndex | null; trend
       <div className="topbar">
         <div className="container">
           <div className="topbar__left">
-            <span className="topbar__edition">{formatLongDate(new Date())}</span>
+            <span className="topbar__edition"><span className="topbar__date-long">{formatLongDate(new Date())}</span><span className="topbar__date-short">{formatShortDate(new Date())}</span></span>
             <Link href={`/${site.pages.live}/`} className="topbar__hide-sm">Live updates</Link>
             <Link href="/latest/" className="topbar__hide-sm">Latest news</Link>
           </div>
           <div className="topbar__right">
             <Link href={`/${site.pages.newsletter}/`} className="topbar__hide-sm">Newsletters</Link>
             <Link href={`/${site.pages.submitStory}/`} className="topbar__hide-sm">Submit a story</Link>
-            <Link href={`/${site.pages.newsletter}/`} className="topbar__sub">Subscribe</Link>
+            <Link href="/membership/" className="topbar__sub">★ Premium</Link>
             <a href="/urdu/" lang="ur" dir="rtl" className="topbar__lang">اردو</a>
             <AccountLink />
           </div>
@@ -87,7 +87,7 @@ export function SiteHeader({ idx, trending }: { idx: CategoryIndex | null; trend
 
           <div className="masthead__side masthead__side--end">
             <Link href="/account/join/" className="btn btn-ghost btn-sm masthead__join">Join free</Link>
-            <Link href={`/${site.pages.newsletter}/`} className="btn btn-red btn-sm masthead__sub">Subscribe</Link>
+            <Link href="/membership/" className="btn btn-red btn-sm masthead__sub">★ Go Premium</Link>
             <Link href="/search/" className="icon-btn masthead__search" aria-label="Search">
               <SearchIcon />
             </Link>

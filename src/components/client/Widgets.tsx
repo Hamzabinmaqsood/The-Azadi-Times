@@ -13,7 +13,7 @@ const SLOTS: Record<string, string | undefined> = {
   inline: process.env.NEXT_PUBLIC_ADSENSE_SLOT_INARTICLE,
 }
 const SHOW_PLACEHOLDERS = process.env.NEXT_PUBLIC_AD_PLACEHOLDERS === 'true'
-let scriptPromise: Promise<void> | null = null
+let scriptPromise: Promise<boolean> | null = null
 function loadAdsense() {
   if (scriptPromise) return scriptPromise
   scriptPromise = new Promise((resolve) => {
@@ -21,12 +21,15 @@ function loadAdsense() {
     s.async = true
     s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${AD_CLIENT}`
     s.crossOrigin = 'anonymous'
-    s.onload = () => resolve()
-    s.onerror = () => resolve()
+    s.onload = () => resolve(true)
+    s.onerror = () => resolve(false)
     document.head.appendChild(s)
   })
   return scriptPromise
 }
+
+/** Premium members read without ads (the <html class="ad-free"> flag is set before paint from the at_plan cookie). */
+export const adFree = () => typeof document !== 'undefined' && document.documentElement.classList.contains('ad-free')
 
 /**
  * Loads AdSense once, after the page has finished loading. This also enables Google Auto ads
@@ -34,7 +37,7 @@ function loadAdsense() {
  */
 export function AutoAds() {
   useEffect(() => {
-    if (!AD_CLIENT || process.env.NEXT_PUBLIC_ADSENSE_AUTO === 'false') return
+    if (!AD_CLIENT || process.env.NEXT_PUBLIC_ADSENSE_AUTO === 'false' || adFree()) return
     const start = () => void loadAdsense()
     const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback
     const run = () => (idle ? idle(start, { timeout: 4000 }) : setTimeout(start, 2500))
@@ -44,34 +47,70 @@ export function AutoAds() {
   return null
 }
 
+const HOUSE = {
+  en: [
+    { kicker: 'Azadi Premium', title: 'Read The Azadi Times without ads', text: 'Ad-free pages, members-only reporting and the weekly Kashmir Brief.', cta: 'See membership', href: '/membership/' },
+    { kicker: 'Free account', title: 'Save stories, listen to articles, join the debate', text: 'Create your free Azadi account in 20 seconds.', cta: 'Join free', href: '/account/join/' },
+  ],
+  ur: [
+    { kicker: 'آزادی پریمیم', title: 'اشتہارات کے بغیر خبریں پڑھیں', text: 'بغیر اشتہار صفحات، صرف ممبران کے لیے خصوصی رپورٹس۔', cta: 'ممبرشپ دیکھیں', href: '/membership/' },
+    { kicker: 'مفت اکاؤنٹ', title: 'خبریں محفوظ کریں، سنیں اور تبصرہ کریں', text: 'صرف 20 سیکنڈ میں مفت اکاؤنٹ بنائیں۔', cta: 'مفت شامل ہوں', href: '/account/join/' },
+  ],
+}
+
+/**
+ * A fixed ad slot. Its height is reserved before anything loads, so the page never jumps.
+ * If Google has no ad to show (or the ad is blocked) the same box shows our own promotion instead of empty space.
+ */
 export function AdSlot({ kind = 'leader', className = '' }: { kind?: 'leader' | 'rect' | 'inline'; className?: string }) {
   const ref = useRef<HTMLDivElement>(null)
+  const [house, setHouse] = useState(false)
+  const [lang, setLang] = useState<'en' | 'ur'>('en')
   const slot = SLOTS[kind]
-  const cls = `ad ${kind === 'rect' ? 'ad--rect' : 'ad--leader'} ${className}`
+  const cls = `ad ad--${kind}${house ? ' ad--house' : ''} ${className}`
   useEffect(() => {
-    if (!AD_CLIENT || !slot || !ref.current) return
+    setLang(document.documentElement.lang === 'ur' ? 'ur' : 'en')
+    if (!AD_CLIENT || !slot || !ref.current || adFree()) return
     const el = ref.current
+    let timer: ReturnType<typeof setTimeout> | undefined
     const io = new IntersectionObserver(
       async ([e]) => {
         if (!e.isIntersecting) return
         io.disconnect()
-        await loadAdsense()
+        const ok = await loadAdsense()
+        if (!ok) return setHouse(true) // blocked
         try {
           ;((window as unknown as { adsbygoogle: unknown[] }).adsbygoogle ||= []).push({})
         } catch {}
+        // nothing came back in time → show our promotion in the reserved space
+        timer = setTimeout(() => {
+          const ins = el.querySelector('ins')
+          if (ins && !ins.getAttribute('data-ad-status') && !ins.querySelector('iframe')) setHouse(true)
+        }, 8000)
       },
       { rootMargin: '600px 0px' },
     )
     io.observe(el)
-    return () => io.disconnect()
+    return () => {
+      io.disconnect()
+      if (timer) clearTimeout(timer)
+    }
   }, [slot])
 
   if (!AD_CLIENT || !slot) {
     return SHOW_PLACEHOLDERS ? <div className={`${cls} ad--placeholder`} aria-hidden="true">Ad space · {kind === 'rect' ? '300×250' : '970×90 / 336×280'}</div> : null
   }
+  const promo = HOUSE[lang][kind === 'inline' ? 1 : 0]
   return (
     <div ref={ref} className={cls}>
-      <ins className="adsbygoogle" style={{ display: 'block', width: '100%' }} data-ad-client={AD_CLIENT} data-ad-slot={slot} data-ad-format="auto" data-full-width-responsive="true" />
+      {/* exact size per screen width (set in CSS) — the ad can never be taller than the space we reserved */}
+      <ins className="adsbygoogle ad-ins" data-ad-client={AD_CLIENT} data-ad-slot={slot} />
+      <a className="ad__house" href={promo.href} tabIndex={-1}>
+        <span className="ad__house-kicker">{promo.kicker}</span>
+        <strong>{promo.title}</strong>
+        <span className="ad__house-text">{promo.text}</span>
+        <span className="btn btn-red btn-sm">{promo.cta}</span>
+      </a>
     </div>
   )
 }

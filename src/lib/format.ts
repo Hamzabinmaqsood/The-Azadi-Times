@@ -9,6 +9,7 @@ const F = {
     time: mk('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }),
     full: mk('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }),
     dayMonth: mk('en-GB', { day: 'numeric', month: 'short' }),
+    short: mk('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }),
   },
   ur: {
     date: mk('ur-PK', { day: 'numeric', month: 'long', year: 'numeric' }),
@@ -16,6 +17,7 @@ const F = {
     time: mk('ur-PK', { hour: '2-digit', minute: '2-digit', hour12: false }),
     full: mk('ur-PK', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }),
     dayMonth: mk('ur-PK', { day: 'numeric', month: 'short' }),
+    short: mk('ur-PK', { day: 'numeric', month: 'long', year: 'numeric' }),
   },
 }
 const f = () => F[getLang()]
@@ -29,6 +31,7 @@ export function railTime(iso: string, now = Date.now()): string {
   if (min < 60 * 24) return ur ? `${Math.round(min / 60)} گھنٹے` : `${Math.round(min / 60)}h`
   return f().dayMonth.format(new Date(iso))
 }
+export const formatShortDate = (iso: string | Date) => f().short.format(new Date(iso))
 export const formatLongDate = (iso: string | Date) => f().long.format(new Date(iso))
 export const formatTime = (iso: string) => f().time.format(new Date(iso))
 export const formatFull = (iso: string) => (getLang() === 'ur' ? `${f().full.format(new Date(iso)).replace(' کو ', '، ')}` : `${f().full.format(new Date(iso))} PKT`)

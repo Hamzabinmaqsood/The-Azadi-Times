@@ -2,12 +2,12 @@
 import Link from '@/components/Link'
 import { site } from '@/config/site'
 import { ur } from '@/config/urdu'
-import { formatLongDate } from '@/lib/format'
+import { formatLongDate, formatShortDate } from '@/lib/format'
 import type { Category, Tag } from '@/lib/types'
 import type { UrCategoryIndex } from '@/lib/wp-ur'
 import { SearchIcon, socialIcon } from '../Icons'
 import { Wordmark } from '../Story'
-import { MenuDrawer, SecNav, ThemeToggle } from '../client/HeaderClient'
+import { AccountLink, MenuDrawer, SecNav, ThemeToggle } from '../client/HeaderClient'
 
 const visible = (c: Category) => c.count > 0 && !ur.hidden.includes(c.slug) && !ur.hidden.includes(c.name)
 
@@ -25,12 +25,13 @@ export function UrHeader({ idx, trending }: { idx: UrCategoryIndex | null; trend
         <div className="topbar">
           <div className="container">
             <div className="topbar__left">
-              <span className="topbar__edition">{formatLongDate(new Date())}</span>
+              <span className="topbar__edition"><span className="topbar__date-long">{formatLongDate(new Date())}</span><span className="topbar__date-short">{formatShortDate(new Date())}</span></span>
               <Link href="/urdu/latest/" className="topbar__hide-sm">تازہ ترین خبریں</Link>
             </div>
             <div className="topbar__right">
               <Link href={`/${site.pages.newsletter}/`} className="topbar__hide-sm">نیوز لیٹر</Link>
               <a href="/" lang="en" dir="ltr" className="topbar__lang">English</a>
+              <AccountLink lang="ur" />
             </div>
           </div>
         </div>
@@ -75,7 +76,7 @@ export function UrHeader({ idx, trending }: { idx: UrCategoryIndex | null; trend
             </div>
 
             <div className="masthead__side masthead__side--end">
-              <Link href={`/${site.pages.newsletter}/`} className="btn btn-red btn-sm masthead__sub">سبسکرائب</Link>
+              <Link href="/membership/" className="btn btn-red btn-sm masthead__sub">★ پریمیم</Link>
               <Link href="/urdu/search/" className="icon-btn masthead__search" aria-label="تلاش">
                 <SearchIcon />
               </Link>
