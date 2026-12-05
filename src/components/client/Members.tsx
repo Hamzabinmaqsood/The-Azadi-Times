@@ -97,11 +97,37 @@ export function GoogleButton({ next, text = 'continue_with', oneTap = false }: {
     })
   }, [next, text, oneTap])
   if (!GOOGLE_CLIENT_ID) return null
+  return <div ref={box} className="gbtn" />
+}
+
+const FACEBOOK = !!process.env.NEXT_PUBLIC_FACEBOOK_APP_ID
+
+/** "Continue with Facebook" (server redirect flow — no Facebook script on our pages). */
+export function FacebookButton({ next }: { next?: string }) {
+  const [href, setHref] = useState('/api/auth/facebook/')
+  const [lang, setLang] = useState<'en' | 'ur'>('en')
+  useEffect(() => {
+    setHref(`/api/auth/facebook/?next=${encodeURIComponent(next ?? here())}`)
+    setLang(docLang())
+  }, [next])
+  if (!FACEBOOK) return null
   return (
-    <>
-      <div ref={box} className="gbtn" />
-      <p className="or"><span>{docLang() === 'ur' ? 'یا' : 'or'}</span></p>
-    </>
+    <a className="fbbtn" href={href} rel="nofollow">
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.04V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.33l-.53 3.5h-2.8V24C19.6 23.1 24 18.1 24 12.07z" /></svg>
+      {lang === 'ur' ? 'فیس بک کے ساتھ جاری رکھیں' : 'Continue with Facebook'}
+    </a>
+  )
+}
+
+/** Google + Facebook buttons with an "or" divider (renders nothing when neither is configured). */
+export function SocialLogin({ next, text = 'continue_with', oneTap = false, lang = 'en' }: { next?: string; text?: 'continue_with' | 'signin_with' | 'signup_with'; oneTap?: boolean; lang?: 'en' | 'ur' }) {
+  if (!GOOGLE_CLIENT_ID && !FACEBOOK) return null
+  return (
+    <div className="social">
+      <GoogleButton next={next} text={text} oneTap={oneTap} />
+      <FacebookButton next={next} />
+      <p className="or"><span>{lang === 'ur' ? 'یا' : 'or'}</span></p>
+    </div>
   )
 }
 
@@ -221,7 +247,7 @@ export function PremiumGate({ postId, freeReads = 3 }: { postId: number; freeRea
         <>
           <h2 className="paywall__title">{L.anonTitle}</h2>
           <p className="paywall__text">{L.anonText(freeReads)}</p>
-          <GoogleButton />
+          <SocialLogin lang={lang} />
           <div className="paywall__actions">
             <a className="btn btn-red" href={joinHref()}>{L.join}</a>
             <a className="btn btn-ghost" href="/membership/">{L.premium}</a>
@@ -366,7 +392,7 @@ export function SignupNudge() {
               <li key={p}><Check /> {p}</li>
             ))}
           </ul>
-          <GoogleButton oneTap={false} />
+          <SocialLogin lang={lang} />
           <div className="nudge__actions">
             <a className="btn btn-red" href={joinHref()}>{L.join}</a>
             <a className="btn btn-ghost" href={signinHref()}>{L.signin}</a>

@@ -74,7 +74,7 @@ export async function readSession(token?: string): Promise<Session | null> {
   }
 }
 
-export interface MeResponse { user?: WpUser; saved?: SavedStory[]; reads_left?: number; since?: number }
+export interface MeResponse { user?: WpUser; saved?: SavedStory[]; reads_left?: number; since?: number; payments?: { status: 'pending' | 'approved' | 'rejected'; plan: string; amount: string; at: number }[] }
 export interface SavedStory { path: string; title: string; image?: string; at: number }
 
 /** Fresh account data from WordPress (plan, saved stories, Premium reads left). */

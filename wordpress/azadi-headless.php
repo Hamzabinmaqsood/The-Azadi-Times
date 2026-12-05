@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Azadi Times Headless Bridge
  * Description: Connects WordPress to the new Next.js front end — instant cache refresh on publish, public author data, newsletter, reader accounts & Premium membership, comments, and redirecting the old theme to the new site.
- * Version:     1.3.0
+ * Version:     1.4.0
  * Author:      The Azadi Times
  * Requires PHP: 7.4
  *
@@ -491,6 +491,9 @@ final class Azadi_Members {
 		add_action( 'admin_init', array( __CLASS__, 'register_settings' ) );
 		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );
 		add_action( 'init', array( __CLASS__, 'register_meta' ) );
+		add_action( 'init', array( __CLASS__, 'register_payment_type' ) );
+		add_action( 'admin_menu', array( __CLASS__, 'payments_menu' ) );
+		add_action( 'admin_post_azadi_payment', array( __CLASS__, 'payment_action' ) );
 		add_action( 'add_meta_boxes', array( __CLASS__, 'meta_box' ) );
 		add_action( 'save_post_post', array( __CLASS__, 'save_meta_box' ), 10, 2 );
 		add_filter( 'rest_prepare_post', array( __CLASS__, 'protect_rest' ), 20, 3 );
@@ -644,6 +647,8 @@ final class Azadi_Members {
 		register_rest_route( $ns, '/premium-content', $secure( array( __CLASS__, 'premium_content' ) ) );
 		register_rest_route( $ns, '/save', $secure( array( __CLASS__, 'save' ) ) );
 		register_rest_route( $ns, '/google-login', $secure( array( __CLASS__, 'google_login' ) ) );
+		register_rest_route( $ns, '/social-login', $secure( array( __CLASS__, 'social_login' ) ) );
+		register_rest_route( $ns, '/payment-submit', $secure( array( __CLASS__, 'payment_submit' ) ) );
 		register_rest_route( $ns, '/membership-webhook', array(
 			'methods'             => 'POST',
 			'permission_callback' => function ( WP_REST_Request $req ) {
@@ -690,6 +695,7 @@ final class Azadi_Members {
 			'saved'      => is_array( $saved ) ? array_values( $saved ) : array(),
 			'reads_left' => self::reads_left( $u->ID ),
 			'since'      => strtotime( $u->user_registered ),
+			'payments'   => self::payments_of( $u->ID ),
 		);
 	}
 
@@ -751,12 +757,19 @@ final class Azadi_Members {
 
 	/** Sign in with Google: the front end has already verified Google's ID token. */
 	public static function google_login( WP_REST_Request $req ) {
-		$email = sanitize_email( (string) $req['email'] );
-		$sub   = sanitize_text_field( (string) $req['sub'] );
+		$req->set_param( 'provider', 'google' );
+		return self::social_login( $req );
+	}
+
+	/** Sign in with Google or Facebook — the front end has already verified the identity with the provider. */
+	public static function social_login( WP_REST_Request $req ) {
+		$provider = in_array( $req['provider'], array( 'google', 'facebook' ), true ) ? $req['provider'] : 'google';
+		$email    = sanitize_email( (string) $req['email'] );
+		$sub      = sanitize_text_field( (string) $req['sub'] );
 		if ( ! is_email( $email ) || '' === $sub ) {
-			return new WP_Error( 'invalid', 'Invalid Google account', array( 'status' => 400 ) );
+			return new WP_Error( 'invalid', 'Invalid account', array( 'status' => 400 ) );
 		}
-		$users = get_users( array( 'meta_key' => 'azadi_google_sub', 'meta_value' => $sub, 'number' => 1 ) );
+		$users = get_users( array( 'meta_key' => 'azadi_' . $provider . '_sub', 'meta_value' => $sub, 'number' => 1 ) );
 		$u     = $users ? $users[0] : get_user_by( 'email', $email );
 		$new   = false;
 		if ( ! $u ) {
@@ -778,14 +791,14 @@ final class Azadi_Members {
 			if ( is_wp_error( $id ) ) {
 				return new WP_Error( 'failed', 'Could not create your account.', array( 'status' => 400 ) );
 			}
-			update_user_meta( $id, 'azadi_signup_source', 'google' );
+			update_user_meta( $id, 'azadi_signup_source', $provider );
 			if ( ! empty( $req['newsletter'] ) ) {
 				Azadi_Headless::mailpoet_subscribe( $email, $name );
 			}
 			$u   = get_userdata( $id );
 			$new = true;
 		}
-		update_user_meta( $u->ID, 'azadi_google_sub', $sub );
+		update_user_meta( $u->ID, 'azadi_' . $provider . '_sub', $sub );
 		if ( ! empty( $req['picture'] ) ) {
 			update_user_meta( $u->ID, 'azadi_avatar', esc_url_raw( (string) $req['picture'] ) );
 		}
@@ -811,6 +824,163 @@ final class Azadi_Members {
 			self::set_premium( $u->ID, $from + $days * DAY_IN_SECONDS );
 		}
 		return array( 'ok' => true, 'membership' => self::plan_of( $u->ID ) );
+	}
+
+
+	/* ------------------------------------------------------------ manual payments (JazzCash / Easypaisa / bank) */
+
+	const PAY = 'azadi_payment';
+
+	public static function register_payment_type() {
+		register_post_type( self::PAY, array(
+			'label'           => 'Payments',
+			'public'          => false,
+			'show_ui'         => false,
+			'supports'        => array( 'title' ),
+			'capability_type' => 'post',
+		) );
+	}
+
+	/** Reader submitted a payment screenshot (image sent by the front end as base64). */
+	public static function payment_submit( WP_REST_Request $req ) {
+		$u = self::user_or_error( $req );
+		if ( is_wp_error( $u ) ) {
+			return $u;
+		}
+		$plan   = 'yearly' === $req['plan'] ? 'yearly' : 'monthly';
+		$method = sanitize_key( (string) $req['method'] );
+		$txn    = substr( preg_replace( '/[^A-Za-z0-9\-_.\/ ]/', '', (string) $req['txn'] ), 0, 60 );
+		$amount = sanitize_text_field( (string) $req['amount'] );
+		if ( strlen( trim( $txn ) ) < 4 ) {
+			return new WP_Error( 'txn', 'Please enter the transaction ID from your receipt.', array( 'status' => 400 ) );
+		}
+		$dupe = get_posts( array( 'post_type' => self::PAY, 'post_status' => 'any', 'numberposts' => 1, 'fields' => 'ids', 'meta_key' => 'txn', 'meta_value' => $txn ) );
+		if ( $dupe ) {
+			return new WP_Error( 'dupe', 'This transaction ID has already been submitted.', array( 'status' => 409 ) );
+		}
+		$pending = get_posts( array( 'post_type' => self::PAY, 'post_status' => 'pending', 'numberposts' => 5, 'fields' => 'ids', 'meta_key' => 'user_id', 'meta_value' => $u->ID ) );
+		if ( count( $pending ) >= 3 ) {
+			return new WP_Error( 'many', 'You already have payments waiting for review. We will confirm them shortly.', array( 'status' => 429 ) );
+		}
+		$bin = base64_decode( (string) $req['image'], true );
+		if ( ! $bin || strlen( $bin ) > 6 * MB_IN_BYTES ) {
+			return new WP_Error( 'image', 'Please attach a screenshot (max 6 MB).', array( 'status' => 400 ) );
+		}
+		$info = @getimagesizefromstring( $bin ); // phpcs:ignore
+		$ext  = $info ? array( 'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp' )[ $info['mime'] ] ?? '' : '';
+		if ( ! $ext ) {
+			return new WP_Error( 'image', 'The screenshot must be a JPG, PNG or WebP image.', array( 'status' => 400 ) );
+		}
+		$up = wp_upload_bits( 'azadi-payment-' . wp_generate_password( 24, false, false ) . '.' . $ext, null, $bin );
+		if ( ! empty( $up['error'] ) ) {
+			return new WP_Error( 'upload', 'Could not save the screenshot. Please try again.', array( 'status' => 500 ) );
+		}
+		$labels = array( 'jazzcash' => 'JazzCash', 'easypaisa' => 'Easypaisa', 'bank' => 'Bank transfer', 'raast' => 'Raast', 'remittance' => 'From abroad' );
+		$id = wp_insert_post( array(
+			'post_type'   => self::PAY,
+			'post_status' => 'pending',
+			'post_title'  => sprintf( '%s — %s %s (%s)', $u->display_name, $amount, $plan, isset( $labels[ $method ] ) ? $labels[ $method ] : $method ),
+		) );
+		foreach ( array( 'user_id' => $u->ID, 'plan' => $plan, 'method' => $method, 'txn' => $txn, 'amount' => $amount, 'image' => $up['url'], 'region' => sanitize_key( (string) $req['region'] ), 'note' => sanitize_textarea_field( substr( (string) $req['note'], 0, 500 ) ) ) as $k => $v ) {
+			update_post_meta( $id, $k, $v );
+		}
+		wp_mail(
+			get_option( 'admin_email' ),
+			'New Azadi Premium payment to review',
+			sprintf( "%s (%s) sent %s for %s via %s.\nTransaction ID: %s\n\nReview: %s", $u->display_name, $u->user_email, $amount, $plan, $method, $txn, admin_url( 'admin.php?page=azadi-payments' ) )
+		);
+		return array( 'ok' => true, 'id' => $id, 'payments' => self::payments_of( $u->ID ) );
+	}
+
+	private static function payments_of( $user_id ) {
+		$out = array();
+		foreach ( get_posts( array( 'post_type' => self::PAY, 'post_status' => array( 'pending', 'publish', 'trash' ), 'numberposts' => 5, 'meta_key' => 'user_id', 'meta_value' => $user_id ) ) as $p ) {
+			$out[] = array(
+				'status' => 'publish' === $p->post_status ? 'approved' : ( 'pending' === $p->post_status ? 'pending' : 'rejected' ),
+				'plan'   => get_post_meta( $p->ID, 'plan', true ),
+				'amount' => get_post_meta( $p->ID, 'amount', true ),
+				'at'     => strtotime( $p->post_date_gmt ),
+			);
+		}
+		return $out;
+	}
+
+	public static function payments_menu() {
+		$n = count( get_posts( array( 'post_type' => self::PAY, 'post_status' => 'pending', 'numberposts' => 99, 'fields' => 'ids' ) ) );
+		add_menu_page( 'Premium payments', 'Payments' . ( $n ? ' <span class="awaiting-mod">' . $n . '</span>' : '' ), 'edit_users', 'azadi-payments', array( __CLASS__, 'payments_page' ), 'dashicons-money-alt', 71 );
+	}
+
+	public static function payment_action() {
+		if ( ! current_user_can( 'edit_users' ) ) {
+			wp_die( 'Not allowed' );
+		}
+		$id = isset( $_GET['id'] ) ? absint( $_GET['id'] ) : 0;
+		check_admin_referer( 'azadi_pay_' . $id );
+		$p = get_post( $id );
+		if ( ! $p || self::PAY !== $p->post_type ) {
+			wp_die( 'Not found' );
+		}
+		$uid  = (int) get_post_meta( $id, 'user_id', true );
+		$user = get_userdata( $uid );
+		$do   = isset( $_GET['do'] ) ? sanitize_key( $_GET['do'] ) : '';
+		if ( 'approve' === $do && 'pending' === $p->post_status && $user ) {
+			$days = 'yearly' === get_post_meta( $id, 'plan', true ) ? 365 : 30;
+			$cur  = self::plan_of( $uid );
+			self::set_premium( $uid, max( time(), (int) $cur['plan_expires'] ) + $days * DAY_IN_SECONDS );
+			wp_update_post( array( 'ID' => $id, 'post_status' => 'publish' ) );
+			update_post_meta( $id, 'reviewed_by', get_current_user_id() );
+			$front = (string) Azadi_Headless::cfg( 'frontend_url' );
+			wp_mail( $user->user_email, 'Your Azadi Premium membership is active ★', sprintf( "Assalam o Alaikum %s,\n\nThank you! Your payment is confirmed and Azadi Premium is now active until %s.\n\nEnjoy an ad-free site, every Premium story and the weekly Kashmir Brief.\n%s\n\n— The Azadi Times", $user->display_name, gmdate( 'j F Y', self::plan_of( $uid )['plan_expires'] ), $front ? $front . '/account/' : home_url() ) );
+		} elseif ( 'reject' === $do && 'pending' === $p->post_status ) {
+			wp_update_post( array( 'ID' => $id, 'post_status' => 'trash' ) );
+			if ( $user ) {
+				wp_mail( $user->user_email, 'About your Azadi Premium payment', sprintf( "Assalam o Alaikum %s,\n\nWe could not match your payment (transaction ID %s) to a transfer in our account. Please reply to this email or contact us on WhatsApp with your receipt and we will sort it out.\n\n— The Azadi Times", $user->display_name, get_post_meta( $id, 'txn', true ) ) );
+			}
+		}
+		wp_safe_redirect( admin_url( 'admin.php?page=azadi-payments&done=' . $do ) );
+		exit;
+	}
+
+	public static function payments_page() {
+		$status = isset( $_GET['status'] ) && in_array( $_GET['status'], array( 'pending', 'publish', 'trash' ), true ) ? sanitize_key( $_GET['status'] ) : 'pending';
+		$rows   = get_posts( array( 'post_type' => self::PAY, 'post_status' => $status, 'numberposts' => 100 ) );
+		$tabs   = array( 'pending' => 'Waiting for review', 'publish' => 'Approved', 'trash' => 'Rejected' );
+		echo '<div class="wrap"><h1>Azadi Premium — payments</h1>';
+		if ( isset( $_GET['done'] ) ) {
+			echo '<div class="notice notice-success is-dismissible"><p>' . ( 'approve' === $_GET['done'] ? 'Approved — the reader is Premium now and has been emailed.' : 'Rejected — the reader has been emailed.' ) . '</p></div>';
+		}
+		echo '<p>Check the transaction ID and amount in your JazzCash / Easypaisa / bank app, then approve. Approving adds 1 month or 1 year to the reader\'s membership.</p><ul class="subsubsub">';
+		foreach ( $tabs as $k => $label ) {
+			printf( '<li><a href="%s" %s>%s</a> | </li>', esc_url( admin_url( 'admin.php?page=azadi-payments&status=' . $k ) ), $k === $status ? 'class="current"' : '', esc_html( $label ) );
+		}
+		echo '</ul><table class="widefat striped" style="margin-top:12px"><thead><tr><th>Date</th><th>Reader</th><th>Plan</th><th>Amount</th><th>Method</th><th>Transaction ID</th><th>Screenshot</th><th>Membership</th><th></th></tr></thead><tbody>';
+		if ( ! $rows ) {
+			echo '<tr><td colspan="9">Nothing here.</td></tr>';
+		}
+		foreach ( $rows as $p ) {
+			$uid  = (int) get_post_meta( $p->ID, 'user_id', true );
+			$user = get_userdata( $uid );
+			$img  = esc_url( get_post_meta( $p->ID, 'image', true ) );
+			$plan = self::plan_of( $uid );
+			echo '<tr>';
+			echo '<td>' . esc_html( get_date_from_gmt( $p->post_date_gmt, 'j M Y H:i' ) ) . '</td>';
+			echo '<td>' . ( $user ? '<a href="' . esc_url( get_edit_user_link( $uid ) ) . '"><strong>' . esc_html( $user->display_name ) . '</strong></a><br><small>' . esc_html( $user->user_email ) . '</small>' : 'deleted user' ) . '</td>';
+			echo '<td>' . esc_html( ucfirst( get_post_meta( $p->ID, 'plan', true ) ) ) . '</td>';
+			echo '<td>' . esc_html( get_post_meta( $p->ID, 'amount', true ) ) . '</td>';
+			echo '<td>' . esc_html( get_post_meta( $p->ID, 'method', true ) ) . ( get_post_meta( $p->ID, 'note', true ) ? '<br><small>' . esc_html( get_post_meta( $p->ID, 'note', true ) ) . '</small>' : '' ) . '</td>';
+			echo '<td><code>' . esc_html( get_post_meta( $p->ID, 'txn', true ) ) . '</code></td>';
+			echo '<td>' . ( $img ? '<a href="' . $img . '" target="_blank" rel="noopener"><img src="' . $img . '" style="width:72px;height:72px;object-fit:cover;border-radius:6px" alt="screenshot"></a>' : '—' ) . '</td>';
+			echo '<td>' . ( 'premium' === $plan['plan'] ? 'Premium until ' . esc_html( gmdate( 'j M Y', $plan['plan_expires'] ) ) : 'Free' ) . '</td>';
+			echo '<td>';
+			if ( 'pending' === $p->post_status ) {
+				$url = function ( $do ) use ( $p ) {
+					return esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=azadi_payment&do=' . $do . '&id=' . $p->ID ), 'azadi_pay_' . $p->ID ) );
+				};
+				echo '<a class="button button-primary" href="' . $url( 'approve' ) . '">Approve</a> <a class="button" href="' . $url( 'reject' ) . '" onclick="return confirm(\'Reject this payment? The reader will be emailed.\')">Reject</a>';
+			}
+			echo '</td></tr>';
+		}
+		echo '</tbody></table></div>';
 	}
 
 	/* ------------------------------------------------------------ admin */
@@ -916,7 +1086,7 @@ final class Azadi_Members {
 		$row( 'price_yearly_intl', 'Yearly price (abroad)', 'e.g. $24.99' );
 		$row( 'checkout_monthly_url', 'Card checkout link — monthly', 'Optional. A hosted payment / subscription link from your payment provider (e.g. Safepay). Leave empty to use the manual payment details below.', 'url' );
 		$row( 'checkout_yearly_url', 'Card checkout link — yearly', 'Optional.', 'url' );
-		$row( 'payment_instructions', 'Manual payment details', 'Shown to readers: JazzCash / Easypaisa / bank account. After you receive a payment, make the reader Premium in Users.', 'textarea' );
+		$row( 'payment_instructions', 'Manual payment details', 'Shown to readers: your JazzCash / Easypaisa business account, Raast ID, bank IBAN. Readers upload the receipt screenshot; you approve it under <strong>Payments</strong> in the admin menu.', 'textarea' );
 		$row( 'whatsapp', 'WhatsApp for payment proof', 'International format, e.g. 923001234567' );
 		$row( 'free_premium_reads', 'Free Premium reads per month', 'For free (signed-in) accounts. 0 = none.', 'number' );
 		$row( 'webhook_secret', 'Webhook secret', 'For payment providers / automations: <code>POST ' . esc_html( rest_url( 'azadi/v1/membership-webhook' ) ) . '</code> with header <code>X-Azadi-Webhook</code> and body <code>{"email":"…","plan":"premium","days":30}</code>.' );

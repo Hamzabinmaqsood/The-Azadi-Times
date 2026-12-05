@@ -113,24 +113,26 @@ export function MembershipPlans({ m }: { m: MembershipSettings }) {
                     <a className="btn btn-red" href={checkout} target="_blank" rel="noopener">Pay {price} by card</a>
                   </div>
                 )}
-                {(m.payment_instructions || m.whatsapp) && (
-                  <div className="pay__method">
-                    <h3>{region === 'pk' ? 'JazzCash · Easypaisa · Bank' : 'Bank transfer'}</h3>
-                    {m.payment_instructions && <pre className="pay__details">{m.payment_instructions}</pre>}
-                    {m.whatsapp && (
-                      <a
-                        className="btn btn-whatsapp"
-                        target="_blank"
-                        rel="noopener"
-                        href={`https://wa.me/${m.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(`Assalam o Alaikum! I have paid ${price}${per} for Azadi Premium (${cycle}). My account name: ${who.name}. Screenshot attached.`)}`}
-                      >
-                        Send payment screenshot on WhatsApp
+                <div className="pay__method">
+                  <h3>{region === 'pk' ? 'JazzCash · Easypaisa · Raast · Bank' : 'Bank transfer / money transfer apps'}</h3>
+                  {m.payment_instructions && (
+                    <>
+                      <p className="meta">1. Send <strong>{price}</strong> to:</p>
+                      <pre className="pay__details">{m.payment_instructions}</pre>
+                    </>
+                  )}
+                  <p className="meta">2. Upload the receipt — we confirm it and switch on Premium (you get an email).</p>
+                  <PaymentProof region={region} cycle={cycle} price={price + per} />
+                  {m.whatsapp && (
+                    <p className="meta">
+                      Need help?{' '}
+                      <a target="_blank" rel="noopener" href={`https://wa.me/${m.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(`Assalam o Alaikum! I need help with Azadi Premium. My account: ${who.name}.`)}`}>
+                        WhatsApp us
                       </a>
-                    )}
-                    <p className="meta">We activate your membership within a few hours (usually much sooner).</p>
-                  </div>
-                )}
-                {!checkout && !m.payment_instructions && !m.whatsapp && <p>Online payments are being set up — please check back soon.</p>}
+                    </p>
+                  )}
+                </div>
+                
               </div>
             </>
           )}
@@ -151,5 +153,106 @@ function Feat({ on, label }: { on: boolean; label: string }) {
       <span>{label}</span>
       <span className="sr-only">{on ? ' — included' : ' — not included'}</span>
     </li>
+  )
+}
+
+/* ------------------------------------------------------------------ payment proof upload */
+
+/** Shrinks big phone screenshots before upload (faster on mobile data); keeps them readable. */
+async function shrink(file: File): Promise<Blob> {
+  if (file.size < 600_000 || !/^image\/(jpeg|png|webp)$/.test(file.type)) return file
+  try {
+    const bmp = await createImageBitmap(file)
+    const scale = Math.min(1, 1800 / Math.max(bmp.width, bmp.height))
+    const c = document.createElement('canvas')
+    c.width = Math.round(bmp.width * scale)
+    c.height = Math.round(bmp.height * scale)
+    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
+    const out = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.85))
+    return out && out.size < file.size ? out : file
+  } catch {
+    return file
+  }
+}
+
+export function PaymentProof({ region, cycle, price }: { region: Region; cycle: Cycle; price: string }) {
+  const [st, setSt] = useState<{ kind: 'idle' | 'busy' | 'ok' | 'err'; msg?: string }>({ kind: 'idle' })
+  const [preview, setPreview] = useState<string | null>(null)
+  const methods = region === 'pk'
+    ? [['jazzcash', 'JazzCash'], ['easypaisa', 'Easypaisa'], ['raast', 'Raast / bank app'], ['bank', 'Bank transfer']]
+    : [['remittance', 'Money transfer app (to JazzCash / Easypaisa)'], ['bank', 'International bank transfer']]
+
+  if (st.kind === 'ok')
+    return (
+      <div className="pay__done" role="status">
+        <strong>Thank you! Your payment is being checked.</strong>
+        <span>We usually confirm within a few hours. Premium switches on automatically and you will get an email.</span>
+      </div>
+    )
+
+  return (
+    <form
+      className="proof"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        const form = e.currentTarget
+        const fd = new FormData(form)
+        const f = fd.get('screenshot')
+        if (!(f instanceof File) || !f.size) return setSt({ kind: 'err', msg: 'Please attach the payment screenshot.' })
+        setSt({ kind: 'busy' })
+        const blob = await shrink(f)
+        fd.set('screenshot', blob, blob === f ? f.name : 'receipt.jpg')
+        fd.set('plan', cycle)
+        fd.set('region', region)
+        const r = await fetch('/api/payment/', { method: 'POST', body: fd })
+        const j = (await r.json().catch(() => ({}))) as { message?: string }
+        setSt(r.ok ? { kind: 'ok' } : { kind: 'err', msg: j.message || 'Could not send. Please try again.' })
+      }}
+    >
+      <div className="proof__row">
+        <div className="field">
+          <label htmlFor="pm">Paid with</label>
+          <select id="pm" name="method" className="input" required defaultValue={methods[0][0]}>
+            {methods.map(([v, l]) => (
+              <option key={v} value={v}>{l}</option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="ptx">Transaction ID (TID)</label>
+          <input id="ptx" name="txn" className="input" required minLength={4} maxLength={60} placeholder="e.g. 0123456789" autoComplete="off" />
+        </div>
+      </div>
+      <div className="field">
+        <label htmlFor="pss">Receipt screenshot</label>
+        <label className="proof__file" htmlFor="pss">
+          {preview ? <img src={preview} alt="Receipt preview" /> : <span>Tap to choose the screenshot (JPG / PNG)</span>}
+        </label>
+        <input
+          id="pss"
+          name="screenshot"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          required
+          className="sr-only"
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            if (preview) URL.revokeObjectURL(preview)
+            setPreview(f ? URL.createObjectURL(f) : null)
+          }}
+        />
+      </div>
+      {region === 'intl' && (
+        <div className="field">
+          <label htmlFor="pnote">Sender name / service (optional)</label>
+          <input id="pnote" name="note" className="input" maxLength={200} placeholder="e.g. Remitly, sent by A. Khan" />
+        </div>
+      )}
+      <input name="website" tabIndex={-1} autoComplete="off" className="hp" aria-hidden="true" />
+      {st.kind === 'err' && <p className="form-msg form-msg--err" role="alert">{st.msg}</p>}
+      <button className="btn btn-red" disabled={st.kind === 'busy'} style={{ width: '100%' }}>
+        {st.kind === 'busy' ? 'Sending…' : 'I have paid — send receipt'}
+      </button>
+    </form>
   )
 }

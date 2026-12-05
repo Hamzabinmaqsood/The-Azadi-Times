@@ -73,7 +73,8 @@ In Settings → Azadi Headless set Front-end URL `https://azaditimes.com`, paste
 - **Premium**: no ads (English + Urdu), unlimited Premium stories, members' newsletter, ★ badge.
 - **Lock a story:** when editing a post tick **Premium (members only)** (sidebar box). Readers see the first 3 paragraphs.
 - **Prices & payment details:** WordPress → Settings → **Azadi Membership** (Rs/$ prices, card checkout links, JazzCash/Easypaisa/bank text, WhatsApp number, free Premium reads per month).
-- **Make someone Premium:** Users → Edit user → **Azadi membership** → Premium + "+1 month / +1 year". Or a payment provider calls the webhook shown on the settings page.
+- **Payments (JazzCash / Easypaisa / Raast / bank):** readers upload the receipt + transaction ID on `/membership/`; you check it in your wallet/bank app and press **Approve** under **Payments** in the WordPress menu (reader becomes Premium and is emailed). Manual alternative: Users → Edit user → **Azadi membership**. A payment provider can also call the webhook shown on the settings page.
+- **Social sign-in:** `NEXT_PUBLIC_GOOGLE_CLIENT_ID`; Facebook: `NEXT_PUBLIC_FACEBOOK_APP_ID` + `FACEBOOK_APP_SECRET` (redirect URI `https://azaditimes.com/api/auth/facebook/callback/`).
 - **Bots:** honeypot + timing check + disposable-email block + rate limits always on. Add Cloudflare Turnstile keys (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`) for the invisible robot check, and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` for Google sign-in.
 
 ## Editing the site

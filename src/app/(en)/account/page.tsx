@@ -23,6 +23,8 @@ export default async function AccountPage({ searchParams }: Props) {
   const saved: SavedStory[] = me?.saved ?? []
   const premium = user.plan === 'premium'
   const next = sp.next ? safeNext(sp.next) : null
+  const pending = (me?.payments ?? []).find((x) => x.status === 'pending')
+  const rejected = !pending && me?.payments?.[0]?.status === 'rejected' ? me.payments[0] : null
 
   return (
     <div className="container">
@@ -44,6 +46,13 @@ export default async function AccountPage({ searchParams }: Props) {
           </div>
           <span className={`plan-badge${premium ? ' plan-badge--premium' : ''}`}>{premium ? '★ Premium member' : 'Free account'}</span>
         </header>
+
+        {pending && (
+          <p className="account__notice">⏳ Your payment of <strong>{pending.amount}</strong> ({pending.plan}) is being checked — Premium switches on as soon as it is confirmed.</p>
+        )}
+        {rejected && (
+          <p className="account__notice account__notice--err">We could not confirm your last payment ({rejected.amount}). Please check your email or <a href="/membership/#pay">send the receipt again</a>.</p>
+        )}
 
         <div className="account__grid">
           <section className="account__card">
